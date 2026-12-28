@@ -1,8 +1,10 @@
-/* eslint-env node */
-import path from 'path';
-import minifyTaggedTemplate from 'rollup-plugin-minify-template-literals';
+import path from 'node:path';
+import tailwindcss from '@tailwindcss/vite';
+import { minifyTemplateLiterals } from 'rollup-plugin-minify-template-literals';
 import { VitePWA } from 'vite-plugin-pwa';
 import copy from 'rollup-plugin-copy';
+
+const __dirname = import.meta.dirname;
 
 /** @type {import('vite').UserConfig} */
 export default {
@@ -11,19 +13,15 @@ export default {
 	build: {
 		outDir: '../dist/',
 		emptyOutDir: true,
-		rollupOptions: {
+		rolldownOptions: {
 			input: {
-				// relative to vite.config.js
-				main: 'src/index.html',
-				wallpaperMaker: 'src/wallpaper-maker/index.html',
+				main: path.resolve(__dirname, 'src/index.html'),
+				wallpaperMaker: path.resolve(__dirname, 'src/wallpaper-maker/index.html'),
 			},
 		},
 	},
 	plugins: [
-		// Bundle styles into dist/bundle.css
-		// css({
-		// 	output: 'bundle.css',
-		// }),
+		tailwindcss(),
 		// Copy Shoelace assets to public/assets/ once so they can be accessed
 		// from both `vite` and `vite preview`
 		copy({
@@ -43,7 +41,7 @@ export default {
 				},
 			],
 		}),
-		minifyTaggedTemplate({ filter: (id) => !id.includes('node_modules') }), // minify html & css tagged templates
+		minifyTemplateLiterals({ exclude: /node_modules/ }), // minify html & css tagged templates
 		// TODO: register for root index.html ONLY
 		VitePWA({
 			registerType: 'autoUpdate',

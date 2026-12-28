@@ -283,6 +283,7 @@ describe('renderCalendarMarkdown', () => {
 
 	it('does NOT contain ANSI escape codes', () => {
 		const out = renderCalendarMarkdown(APRIL_8_2026);
+		// oxlint-disable-next-line no-control-regex
 		expect(out).not.toMatch(/\x1b\[/);
 	});
 
