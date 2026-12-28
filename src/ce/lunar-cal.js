@@ -28,7 +28,7 @@ const styles = css`
 
 	/* auto dark: only when no explicit theme attribute is set */
 	@media (prefers-color-scheme: dark) {
-		:host(:not([theme="light"])) {
+		:host(:not([theme='light'])) {
 			--calendar-bg-color: #262829;
 			--calendar-font-color: #fff;
 			--weekdays-border-bottom-color: #404040;
@@ -47,16 +47,16 @@ const styles = css`
 			--today-event-color: #fca5a5;
 			--public-holiday-color: #dc2626;
 		}
-		:host(:not([theme="light"])) .date-number.lunar-event .lunar-date {
+		:host(:not([theme='light'])) .date-number.lunar-event .lunar-date {
 			font-weight: 700;
 		}
-		:host(:not([theme="light"])) .date-number.public-holiday .solar-date {
+		:host(:not([theme='light'])) .date-number.public-holiday .solar-date {
 			font-weight: 700;
 		}
 	}
 
 	/* forced dark */
-	:host([theme="dark"]) {
+	:host([theme='dark']) {
 		--calendar-bg-color: #262829;
 		--calendar-font-color: #fff;
 		--weekdays-border-bottom-color: #404040;
@@ -75,15 +75,15 @@ const styles = css`
 		--today-event-color: #fca5a5;
 		--public-holiday-color: #dc2626;
 	}
-	:host([theme="dark"]) .date-number.lunar-event .lunar-date {
+	:host([theme='dark']) .date-number.lunar-event .lunar-date {
 		font-weight: 700;
 	}
-	:host([theme="dark"]) .date-number.public-holiday .solar-date {
+	:host([theme='dark']) .date-number.public-holiday .solar-date {
 		font-weight: 700;
 	}
 
 	/* forced light — resets dark values when system is dark */
-	:host([theme="light"]) {
+	:host([theme='light']) {
 		--calendar-bg-color: #f3f4f6;
 		--calendar-font-color: #1f2937;
 		--weekdays-border-bottom-color: #cbd5e1;
@@ -499,7 +499,7 @@ class LunisolarCalendar extends HTMLElement {
 		// prettier-ignore
 		let calWeekDaysFull = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 		// prettier-ignore
-		let calMonthName = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12']
+		let calMonthName = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'];
 
 		function daysInMonth(month, year) {
 			return new Date(year, month, 0).getDate();
@@ -605,11 +605,13 @@ class LunisolarCalendar extends HTMLElement {
 			});
 			displayDateInfo();
 			// Emit custom event so wrapper can sync URL
-			el.dispatchEvent(new CustomEvent('date-selected', {
-				detail: { date: new Date(selectedDate) },
-				bubbles: true,
-				composed: true
-			}));
+			el.dispatchEvent(
+				new CustomEvent('date-selected', {
+					detail: { date: new Date(selectedDate) },
+					bubbles: true,
+					composed: true,
+				})
+			);
 		}
 		// prettier-ignore
 		const detailsHtml = () => html`
@@ -635,7 +637,7 @@ class LunisolarCalendar extends HTMLElement {
 		<div class="lunar-hours">Giờ Hoàng Đạo:</div>
 		<div class="today-event"></div>
 	</div>
-		`
+		`;
 		// prettier-ignore
 		this.html = () => html`<div class="calendar-inner">
 	<div class="calendar-controls">
@@ -865,7 +867,7 @@ class LunisolarCalendar extends HTMLElement {
 		this.setDetailsVisible = setDetailsVisible.bind(this);
 		Object.defineProperty(el, 'selectedDate', {
 			get: () => new Date(selectedDate),
-			enumerable: true
+			enumerable: true,
 		});
 	}
 

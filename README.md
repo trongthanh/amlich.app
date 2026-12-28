@@ -1,25 +1,35 @@
 # amlich.app
 
-Code for <a href="https://amlich.app">amlich.app</a> (Lunisolar calendar)
+Code for <a href="https://amlich.app">amlich.app</a> (Vietnamese Lunisolar Calendar PWA)
+
+## Requirements
+
+- **Node.js** 24+ (see `.nvmrc`)
+- **pnpm** 12+ (`corepack enable` or `npm i -g pnpm`)
 
 ## Developing
 
 ### Web Calendar (`src/index.html`)
 
 ```bash
-pnpm dev          # Start dev server on port 8080
+pnpm install      # Install dependencies
+pnpm dev          # Start Vite dev server on port 8080
 pnpm build        # Build for production → dist/
 pnpm preview      # Preview the built site locally
+pnpm test         # Run unit tests (Vitest)
+pnpm lint         # Lint source files (oxlint)
+pnpm format       # Format source files (oxfmt)
+pnpm format:check # Check formatting without writing
 ```
 
 **Deep Linking & URL Navigation**
 
-The calendar supports bookmarkable URLs for specific dates:
+The calendar supports bookmarkable URLs for specific solar and lunar dates:
 
 ```
 https://amlich.app/                  # Today's date
-https://amlich.app/2025-04-26        # April 26, 2025
-https://amlich.app/2024-01-01        # January 1, 2024
+https://amlich.app/2025-04-26        # Solar date: April 26, 2025
+https://amlich.app/l2026-10-03       # Lunar date: 3 Tháng 10, 2026
 ```
 
 - When you select a date in the calendar, the URL updates automatically
@@ -31,20 +41,30 @@ https://amlich.app/2024-01-01        # January 1, 2024
 Test the calendar output locally:
 
 ```bash
-# Run the rendering tests
+# Run the rendering and routing tests
 pnpm test
 
-# Or simulate curl output directly:
+# Or simulate curl / markdown output directly:
 ./testcli.sh
+./testcli.sh --date 2026-04-08
+./testcli.sh --mode markdown --date l2026-10-03
 ```
 
-**Deploy to production:**
+### Deployment (Cloudflare Pages & `cf` CLI)
+
+This project is deployed on Cloudflare Pages (`amlich-app`) and uses the unified **[Cloudflare CLI (`cf`)](https://developers.cloudflare.com/cf/)** instead of `wrangler`:
 
 ```bash
-git push origin main  # Cloudflare Pages auto-deploys; curl amlich.app works immediately
+git push origin main              # Cloudflare Pages auto-deploys; curl amlich.app works immediately
+
+# Inspect project or deployments via cf CLI:
+pnpm exec cf pages get amlich-app
+pnpm exec cf pages deployments list amlich-app
+pnpm exec cf pages deploy dist
 ```
 
 **Test live:**
+
 ```bash
 curl amlich.app                   # Current month + today
 curl amlich.app/2026-04-08        # Specific solar date
@@ -73,11 +93,12 @@ Example:
 
 ### Customizable Attributes
 
-These attributes are optional
+These attributes are optional:
 
 - `details-visible`: (Boolean attribute) If set, the today's details will be visible.
-- `initial-date`: Initial date and month for the calendar. A Date() parsable string. (Eg: `2024-01-01`, `2025-12-25`)
+- `initial-date`: Initial date and month for the calendar. A `Date()` parsable string. (Eg: `2024-01-01`, `2025-12-25`)
 - `timezone`: Timezone to calculate the lunar date. (Eg: `7`, `+08:00`, `-05:00`)
+- `theme`: Color scheme mode (`auto`, `light`, or `dark`).
 
 ## Features and Road map
 
@@ -85,7 +106,7 @@ These attributes are optional
 - [x] Details view of today and selected date
 - [x] `<lunar-cal>` custom element (Web component)
 - [x] Installable PWA
-- [x] `prefer-color-scheme` for dark and light mode
+- [x] `prefers-color-scheme` and manual toggle for dark and light mode
 - [x] `curl amlich.app` — ANSI/markdown calendar in terminal (like wttr.in)
 - [x] Deep linking & URL navigation — bookmark and share dates
 - [ ] Customization demo
