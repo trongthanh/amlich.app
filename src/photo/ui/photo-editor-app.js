@@ -6,11 +6,13 @@ import {
 	createDefaultDoc,
 	createImageLayer,
 	createLayerId,
+	getDefaultCalendarPlacement,
 	getPresetById,
 } from '../state/schema.js';
 import { applyCalendarPreferences, loadCalendarPreferences } from '../state/preferences.js';
 import { downloadWallpaper } from '../engine/exporter.js';
 import { extractPaletteFromImage } from '../engine/color-extract.js';
+import { ensureFontLoaded } from '../engine/font-loader.js';
 import { getInitialLang, t } from '../i18n.js';
 import './editor-canvas.js';
 import './inspector-panel.js';
@@ -44,6 +46,7 @@ export class PhotoEditorApp extends LitElement {
 		_theme: { state: true },
 		_showOnboarding: { state: true },
 		_showCanvasHint: { state: true },
+		_exporting: { state: true },
 	};
 
 	static styles = css`
@@ -330,17 +333,7 @@ export class PhotoEditorApp extends LitElement {
 			initialDoc.canvas.height = mobilePreset.height;
 			const cal = initialDoc.layers.find((l) => l.type === 'calendar');
 			if (cal) {
-				if (cal.config.layout === 'horizontal') {
-					cal.rotation = 90;
-					cal.x = 0.84;
-					cal.y = 0.5;
-					cal.width = 0.84;
-				} else {
-					cal.rotation = 0;
-					cal.x = 0.5;
-					cal.y = 0.64;
-					cal.width = 0.86;
-				}
+				Object.assign(cal, getDefaultCalendarPlacement(cal.config.layout, true));
 			}
 		}
 
@@ -349,6 +342,7 @@ export class PhotoEditorApp extends LitElement {
 		this._mobileTab = 'photo';
 		this._mobileDrawerOpen = false;
 		this._mobileDrawerHeight = 0;
+		this._exporting = false;
 		try {
 			this._showOnboarding = !localStorage.getItem(ONBOARDING_STORAGE_KEY);
 			this._showCanvasHint = !localStorage.getItem(CANVAS_HINT_STORAGE_KEY);
@@ -358,6 +352,14 @@ export class PhotoEditorApp extends LitElement {
 		}
 		this._onStoreChange = () => this.requestUpdate();
 		this.store.addEventListener('change', this._onStoreChange);
+	}
+
+	firstUpdated() {
+		// Ensure any persisted Vietnamese Google Font is loaded on initial startup
+		const cal = this.store?.doc.layers.find((l) => l.type === 'calendar');
+		if (cal?.config?.style?.fontFamily) {
+			ensureFontLoaded(cal.config.style.fontFamily).then(() => this._handleFontLoaded());
+		}
 	}
 
 	disconnectedCallback() {
@@ -374,14 +376,22 @@ export class PhotoEditorApp extends LitElement {
 		const isDark = this._theme === 'dark';
 		document.documentElement.classList.toggle('sl-theme-dark', isDark);
 		document.documentElement.classList.toggle('sl-theme-light', !isDark);
-		localStorage.setItem('amlich-photo-theme', this._theme);
+		try {
+			localStorage.setItem('amlich-photo-theme', this._theme);
+		} catch {
+			// Ignore storage errors in strict privacy mode
+		}
 		const themeMeta = document.querySelector('meta[name="theme-color"]');
 		if (themeMeta) themeMeta.setAttribute('content', isDark ? '#09090b' : '#ffffff');
 	}
 
 	_toggleLang() {
 		this._lang = this._lang === 'vi' ? 'en' : 'vi';
-		localStorage.setItem('amlich-photo-lang', this._lang);
+		try {
+			localStorage.setItem('amlich-photo-lang', this._lang);
+		} catch {
+			// Ignore storage errors in strict privacy mode
+		}
 		document.documentElement.lang = this._lang;
 		this.store.update(
 			(draft) => {
@@ -392,7 +402,7 @@ export class PhotoEditorApp extends LitElement {
 		);
 	}
 
-	async _loadPhotoFile(file) {
+	async loadPhotoFile(file) {
 		try {
 			const bitmap = await createImageBitmap(file);
 			const palette = extractPaletteFromImage(bitmap);
@@ -440,6 +450,8 @@ export class PhotoEditorApp extends LitElement {
 	}
 
 	async _handleExport({ format = 'image/png', quality = 0.92, share = false } = {}) {
+		if (this._exporting) return;
+		this._exporting = true;
 		this._flashStatus(this._t('statusRendering'));
 		try {
 			const result = await downloadWallpaper(this.store.doc, (id) => this.store.getAsset(id), {
@@ -451,6 +463,8 @@ export class PhotoEditorApp extends LitElement {
 		} catch (err) {
 			console.error('Export failed:', err);
 			this._flashStatus(this._t('statusExportFailed'));
+		} finally {
+			this._exporting = false;
 		}
 	}
 
@@ -606,7 +620,12 @@ export class PhotoEditorApp extends LitElement {
 							@click=${() => this.store.redo()}
 						></sl-icon-button>
 					</sl-tooltip>
-					<sl-button variant="primary" size="small" @click=${() => this._handleExport()}>
+					<sl-button
+						variant="primary"
+						size="small"
+						?loading=${this._exporting}
+						@click=${() => this._handleExport()}
+					>
 						<sl-icon slot="prefix" name="download"></sl-icon>
 						${this._t('export')}
 					</sl-button>
@@ -615,7 +634,7 @@ export class PhotoEditorApp extends LitElement {
 
 			<div
 				class="workspace"
-				@photo-file-selected=${(e) => this._loadPhotoFile(e.detail.file)}
+				@photo-file-selected=${(e) => this.loadPhotoFile(e.detail.file)}
 				@overlay-image-selected=${(e) => this._loadOverlayImageFile(e.detail.file)}
 				@export-requested=${(e) => this._handleExport(e.detail)}
 				@font-loaded=${this._handleFontLoaded}
@@ -629,7 +648,12 @@ export class PhotoEditorApp extends LitElement {
 					.focusLayerId=${this._getMobileFocusLayerId()}
 					.showCanvasHint=${this._showCanvasHint && !this._showOnboarding}
 				></editor-canvas>
-				<inspector-panel class="desktop-inspector" .store=${this.store} .lang=${this._lang}></inspector-panel>
+				<inspector-panel
+					class="desktop-inspector"
+					.store=${this.store}
+					.lang=${this._lang}
+					.exporting=${this._exporting}
+				></inspector-panel>
 			</div>
 
 			<nav class="mobile-bar" aria-label="Editor tools">
@@ -662,7 +686,7 @@ export class PhotoEditorApp extends LitElement {
 					this._mobileDrawerHeight = 0;
 				}}
 				@photo-file-selected=${(e) => {
-					this._loadPhotoFile(e.detail.file);
+					this.loadPhotoFile(e.detail.file);
 					this.renderRoot.querySelector('#mobile-drawer')?.hide();
 				}}
 				@overlay-image-selected=${(e) => {
@@ -691,6 +715,7 @@ export class PhotoEditorApp extends LitElement {
 					.store=${this.store}
 					.lang=${this._lang}
 					.activeTab=${this._mobileTab}
+					.exporting=${this._exporting}
 					hide-tabs
 				></inspector-panel>
 			</sl-drawer>

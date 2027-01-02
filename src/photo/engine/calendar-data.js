@@ -20,14 +20,23 @@ const MONTHS_EN = [
 	'December',
 ];
 
+const _gridCache = new Map();
+const MAX_GRID_CACHE = 24;
+
 /**
  * Build a pure, render-ready month calendar model with Vietnamese lunisolar data.
+ * Results are memoized by (year, month, weekStart, locale, timeZone) to avoid recomputing
+ * ~31 lunar conversions on every drag/resize frame.
  *
  * @param {number} year - 4-digit solar year
  * @param {number} month - 1-indexed solar month (1..12)
  * @param {{ weekStart?: 'mon' | 'sun', locale?: 'vi' | 'en', timeZone?: number }} [options]
  */
 export function buildMonthGrid(year, month, { weekStart = 'mon', locale = 'vi', timeZone = 7 } = {}) {
+	const cacheKey = `${year}-${month}-${weekStart}-${locale}-${timeZone}`;
+	const cached = _gridCache.get(cacheKey);
+	if (cached) return cached;
+
 	const daysInMonth = new Date(year, month, 0).getDate();
 	const firstDaySun0 = new Date(year, month - 1, 1).getDay(); // 0=Sun .. 6=Sat
 	const leadingBlanks = weekStart === 'mon' ? (firstDaySun0 + 6) % 7 : firstDaySun0;
@@ -90,7 +99,7 @@ export function buildMonthGrid(year, month, { weekStart = 'mon', locale = 'vi', 
 		cells.push(null);
 	}
 
-	return {
+	const result = {
 		year,
 		month,
 		weekStart,
@@ -101,4 +110,11 @@ export function buildMonthGrid(year, month, { weekStart = 'mon', locale = 'vi', 
 		cells,
 		rows: cells.length / 7,
 	};
+
+	if (_gridCache.size >= MAX_GRID_CACHE) {
+		const oldestKey = _gridCache.keys().next().value;
+		_gridCache.delete(oldestKey);
+	}
+	_gridCache.set(cacheKey, result);
+	return result;
 }

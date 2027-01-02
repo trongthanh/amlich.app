@@ -179,7 +179,7 @@ export function renderScene(ctx, doc, getAsset, options = {}) {
 
 		let bounds = null;
 		if (layer.type === 'calendar') {
-			bounds = renderCalendarLayer(ctx, layer, width, height);
+			bounds = renderCalendarLayer(ctx, layer, width, height, { glassMaxEdge: options.glassMaxEdge });
 		} else {
 			bounds = renderOverlayLayer(ctx, layer, width, height, getAsset);
 		}

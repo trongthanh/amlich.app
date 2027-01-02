@@ -47,8 +47,8 @@ export default {
 			registerType: 'autoUpdate',
 			includeAssets: ['favicon.ico', 'app-icon.svg', 'app-icon.png', 'app-icon-maskable.png'],
 			workbox: {
-				// Don't intercept navigation to static text files — let them pass through to the network
-				navigateFallbackDenylist: [/\.txt$/, /\.json$/, /\.xml$/],
+				// Don't intercept navigation to static text files or the /photo/ app
+				navigateFallbackDenylist: [/\.txt$/, /\.json$/, /\.xml$/, /^\/photo(\/|$)/],
 			},
 			manifest: {
 				name: 'Âm Lịch PWA',

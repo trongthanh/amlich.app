@@ -64,7 +64,8 @@ const STEPS = [
 ];
 
 /**
- * First-time onboarding modal overlay guiding new users through photo.amlich.app.
+ * First-time onboarding modal overlay using native <dialog> (showModal) for
+ * built-in focus trapping, Escape handling, and focus restoration.
  */
 export class OnboardingGuide extends LitElement {
 	static properties = {
@@ -75,39 +76,34 @@ export class OnboardingGuide extends LitElement {
 
 	static styles = css`
 		:host {
-			display: none;
+			display: contents;
 		}
 
-		:host([open]) {
-			display: block;
-			position: fixed;
-			inset: 0;
-			z-index: 1200;
+		dialog.modal {
+			width: min(440px, calc(100vw - 2rem));
+			max-width: 440px;
+			margin: auto;
+			padding: 0;
+			border: 1px solid var(--app-border);
+			border-radius: 14px;
+			background: var(--app-surface);
+			color: var(--app-text);
+			box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+			font-family: var(--sl-font-sans);
+			overflow: visible;
 		}
 
-		.backdrop {
-			position: fixed;
-			inset: 0;
+		dialog.modal::backdrop {
 			background: rgba(0, 0, 0, 0.56);
 			backdrop-filter: blur(6px);
 			-webkit-backdrop-filter: blur(6px);
-			display: grid;
-			place-items: center;
-			padding: 1rem;
 		}
 
 		.card {
-			width: min(440px, 100%);
-			background: var(--app-surface);
-			color: var(--app-text);
-			border: 1px solid var(--app-border);
-			border-radius: 14px;
-			box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 			padding: 1.35rem 1.35rem 1.15rem;
 			display: flex;
 			flex-direction: column;
 			gap: 1rem;
-			font-family: var(--sl-font-sans);
 		}
 
 		.header {
@@ -266,27 +262,19 @@ export class OnboardingGuide extends LitElement {
 		this.open = false;
 		this.lang = 'vi';
 		this._step = 0;
-		this._onKeyDown = (e) => {
-			if (!this.open) return;
-			if (e.key === 'Escape') {
-				this._finish();
-			}
-		};
-	}
-
-	connectedCallback() {
-		super.connectedCallback();
-		window.addEventListener('keydown', this._onKeyDown);
-	}
-
-	disconnectedCallback() {
-		super.disconnectedCallback();
-		window.removeEventListener('keydown', this._onKeyDown);
 	}
 
 	updated(changed) {
-		if (changed.has('open') && this.open) {
-			this._step = 0;
+		if (changed.has('open')) {
+			const dialog = this.renderRoot.querySelector('dialog');
+			if (this.open) {
+				this._step = 0;
+				if (dialog && !dialog.open) {
+					dialog.showModal();
+				}
+			} else if (dialog?.open) {
+				dialog.close();
+			}
 		}
 	}
 
@@ -295,6 +283,8 @@ export class OnboardingGuide extends LitElement {
 	}
 
 	_finish() {
+		const dialog = this.renderRoot.querySelector('dialog');
+		if (dialog?.open) dialog.close();
 		this.dispatchEvent(new CustomEvent('onboarding-done', { bubbles: true, composed: true }));
 	}
 
@@ -307,16 +297,17 @@ export class OnboardingGuide extends LitElement {
 	}
 
 	render() {
-		if (!this.open) return '';
 		const current = STEPS[this._step] || STEPS[0];
 		const isLast = this._step === STEPS.length - 1;
 
 		return html`
-			<div
-				class="backdrop"
-				role="dialog"
-				aria-modal="true"
+			<dialog
+				class="modal"
 				aria-labelledby="onboard-title"
+				@cancel=${(e) => {
+					e.preventDefault();
+					this._finish();
+				}}
 				@click=${(e) => {
 					if (e.target === e.currentTarget) this._finish();
 				}}
@@ -374,7 +365,7 @@ export class OnboardingGuide extends LitElement {
 						</div>
 					</div>
 				</div>
-			</div>
+			</dialog>
 		`;
 	}
 }

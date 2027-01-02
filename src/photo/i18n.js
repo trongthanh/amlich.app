@@ -335,8 +335,12 @@ const STRINGS = {
 
 export function getInitialLang() {
 	if (typeof window === 'undefined') return 'vi';
-	const saved = window.localStorage?.getItem('amlich-photo-lang');
-	if (saved && SUPPORTED_LANGS.includes(saved)) return saved;
+	try {
+		const saved = window.localStorage?.getItem('amlich-photo-lang');
+		if (saved && SUPPORTED_LANGS.includes(saved)) return saved;
+	} catch {
+		// Ignore storage access errors in strict privacy mode
+	}
 	return 'vi';
 }
 

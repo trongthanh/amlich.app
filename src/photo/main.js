@@ -40,6 +40,35 @@ window.addEventListener('keydown', (event) => {
 			});
 			app.store.setSelectedLayer(null);
 		}
+		return;
+	}
+
+	// Arrow-key nudging for the selected layer (Shift for larger step)
+	if (
+		!app.store.highlightEditMode &&
+		app.store.selectedLayerId &&
+		(event.key === 'ArrowUp' ||
+			event.key === 'ArrowDown' ||
+			event.key === 'ArrowLeft' ||
+			event.key === 'ArrowRight')
+	) {
+		const selected = app.store.doc.layers.find((l) => l.id === app.store.selectedLayerId);
+		if (selected && !selected.locked) {
+			event.preventDefault();
+			const step = event.shiftKey ? 0.02 : 0.004;
+			const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+			const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+			app.store.update(
+				(draft) => {
+					const target = draft.layers.find((l) => l.id === selected.id);
+					if (target) {
+						target.x = Math.min(0.98, Math.max(0.02, target.x + dx));
+						target.y = Math.min(0.98, Math.max(0.02, target.y + dy));
+					}
+				},
+				{ coalesceKey: `layer.${selected.id}.nudge` }
+			);
+		}
 	}
 });
 
@@ -48,6 +77,6 @@ window.addEventListener('paste', (event) => {
 	const item = Array.from(event.clipboardData?.items || []).find((i) => i.type.startsWith('image/'));
 	const file = item?.getAsFile();
 	if (file && app) {
-		app._loadPhotoFile(file);
+		app.loadPhotoFile(file);
 	}
 });

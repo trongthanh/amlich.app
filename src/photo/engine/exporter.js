@@ -15,7 +15,7 @@ export async function exportWallpaperBlob(doc, getAsset, { format = 'image/png',
 	if (typeof OffscreenCanvas !== 'undefined') {
 		const canvas = new OffscreenCanvas(width, height);
 		const ctx = canvas.getContext('2d');
-		renderScene(ctx, doc, getAsset, { showSafeArea: false, selectedLayerId: null });
+		renderScene(ctx, doc, getAsset, { showSafeArea: false, selectedLayerId: null, glassMaxEdge: 1440 });
 		return canvas.convertToBlob({ type: format, quality });
 	}
 
@@ -23,7 +23,7 @@ export async function exportWallpaperBlob(doc, getAsset, { format = 'image/png',
 	canvas.width = width;
 	canvas.height = height;
 	const ctx = canvas.getContext('2d');
-	renderScene(ctx, doc, getAsset, { showSafeArea: false, selectedLayerId: null });
+	renderScene(ctx, doc, getAsset, { showSafeArea: false, selectedLayerId: null, glassMaxEdge: 1440 });
 
 	return new Promise((resolve, reject) => {
 		canvas.toBlob(

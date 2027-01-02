@@ -21,7 +21,10 @@
 		<link href="/photo/styles.css" rel="stylesheet" />
 		<script>
 			(function () {
-				var saved = localStorage.getItem('amlich-photo-theme');
+				var saved = null;
+				try {
+					saved = localStorage.getItem('amlich-photo-theme');
+				} catch (e) {}
 				var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
 				document.documentElement.classList.toggle('sl-theme-dark', dark);
 				document.documentElement.classList.toggle('sl-theme-light', !dark);

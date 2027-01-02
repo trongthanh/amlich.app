@@ -476,7 +476,7 @@ function renderMonthGrid(ctx, bounds, layer) {
 /**
  * Render a calendar overlay layer onto any Canvas 2D context.
  */
-export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight) {
+export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight, options = {}) {
 	const bounds = getCalendarBounds(layer, canvasWidth, canvasHeight);
 	const { cx, cy, width, height } = bounds;
 	const { style } = layer.config;
@@ -492,6 +492,7 @@ export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight) {
 				rotation: layer.rotation || 0,
 				radius: effectiveRadius,
 				blurPx,
+				maxEdge: options.glassMaxEdge,
 			})
 		: null;
 

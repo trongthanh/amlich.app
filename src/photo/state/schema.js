@@ -216,6 +216,23 @@ export function getPresetById(list, id) {
 }
 
 /**
+ * Compute default calendar layer position, width, and rotation for a given layout & canvas orientation.
+ * On portrait canvases, horizontal strip rotates 90° clockwise along the right vertical edge.
+ *
+ * @param {'grid' | 'horizontal'} layout
+ * @param {boolean} isPortrait
+ * @returns {{ x: number, y: number, width: number, rotation: number }}
+ */
+export function getDefaultCalendarPlacement(layout, isPortrait) {
+	if (layout === 'horizontal') {
+		return isPortrait
+			? { rotation: 90, x: 0.84, y: 0.5, width: 0.84 }
+			: { rotation: 0, x: 0.5, y: 0.84, width: 0.88 };
+	}
+	return isPortrait ? { rotation: 0, x: 0.5, y: 0.64, width: 0.86 } : { rotation: 0, x: 0.72, y: 0.5, width: 0.36 };
+}
+
+/**
  * Apply extracted photo theme palette to a calendar layer when blendWithPhoto is enabled.
  */
 export function applyPaletteToCalendar(calLayer, palette) {

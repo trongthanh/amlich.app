@@ -9,6 +9,7 @@ import {
 	createEmojiLayer,
 	createRandomBackdrop,
 	createTextLayer,
+	getDefaultCalendarPlacement,
 	getPresetById,
 } from '../state/schema.js';
 import { VIETNAMESE_FONTS, ensureFontLoaded, getFontByFamily, getFontById } from '../engine/font-loader.js';
@@ -27,9 +28,9 @@ export class InspectorPanel extends LitElement {
 		lang: { type: String },
 		activeTab: { type: String, attribute: 'active-tab' },
 		hideTabs: { type: Boolean, attribute: 'hide-tabs' },
+		exporting: { type: Boolean },
 		_exportFormat: { state: true },
 		_exportQuality: { state: true },
-		_exporting: { state: true },
 	};
 
 	static styles = css`
@@ -258,9 +259,9 @@ export class InspectorPanel extends LitElement {
 		this.lang = 'vi';
 		this.activeTab = 'photo';
 		this.hideTabs = false;
+		this.exporting = false;
 		this._exportFormat = 'image/png';
 		this._exportQuality = 0.92;
-		this._exporting = false;
 		this._onStoreChange = () => this.requestUpdate();
 	}
 
@@ -379,17 +380,7 @@ export class InspectorPanel extends LitElement {
 
 								const cal = draft.layers.find((l) => l.type === 'calendar');
 								if (cal && wasPortrait !== isPortrait) {
-									if (cal.config.layout === 'horizontal') {
-										cal.rotation = isPortrait ? 90 : 0;
-										cal.x = isPortrait ? 0.84 : 0.5;
-										cal.y = isPortrait ? 0.5 : 0.84;
-										cal.width = isPortrait ? 0.84 : 0.88;
-									} else {
-										cal.rotation = 0;
-										cal.width = isPortrait ? 0.86 : 0.36;
-										cal.x = isPortrait ? 0.5 : 0.72;
-										cal.y = isPortrait ? 0.64 : 0.5;
-									}
+									Object.assign(cal, getDefaultCalendarPlacement(cal.config.layout, isPortrait));
 								}
 							});
 						}}
@@ -435,7 +426,7 @@ export class InspectorPanel extends LitElement {
 						.value=${tr.scale}
 						@sl-input=${(e) =>
 							this.store.update((d) => (d.photo.transform.scale = Number(e.target.value)), {
-								recordHistory: false,
+								coalesceKey: 'photo.scale',
 							})}
 					></sl-range>
 					<sl-range
@@ -446,7 +437,7 @@ export class InspectorPanel extends LitElement {
 						.value=${tr.rotation}
 						@sl-input=${(e) =>
 							this.store.update((d) => (d.photo.transform.rotation = Number(e.target.value)), {
-								recordHistory: false,
+								coalesceKey: 'photo.rotation',
 							})}
 					></sl-range>
 					<div class="row">
@@ -501,7 +492,7 @@ export class InspectorPanel extends LitElement {
 						.value=${f.adjustments.brightness}
 						@sl-input=${(e) =>
 							this.store.update((d) => (d.photo.filter.adjustments.brightness = Number(e.target.value)), {
-								recordHistory: false,
+								coalesceKey: 'photo.brightness',
 							})}
 					></sl-range>
 					<sl-range
@@ -512,7 +503,7 @@ export class InspectorPanel extends LitElement {
 						.value=${f.adjustments.blur}
 						@sl-input=${(e) =>
 							this.store.update((d) => (d.photo.filter.adjustments.blur = Number(e.target.value)), {
-								recordHistory: false,
+								coalesceKey: 'photo.blur',
 							})}
 					></sl-range>
 					<sl-range
@@ -523,7 +514,7 @@ export class InspectorPanel extends LitElement {
 						.value=${f.adjustments.vignette}
 						@sl-input=${(e) =>
 							this.store.update((d) => (d.photo.filter.adjustments.vignette = Number(e.target.value)), {
-								recordHistory: false,
+								coalesceKey: 'photo.vignette',
 							})}
 					></sl-range>
 				</div>
@@ -531,13 +522,13 @@ export class InspectorPanel extends LitElement {
 		`;
 	}
 
-	_updateCalendar(mutator, recordHistory = true) {
+	_updateCalendar(mutator, coalesceKey = null) {
 		this.store.update(
 			(draft) => {
 				const cal = draft.layers.find((l) => l.type === 'calendar');
 				if (cal) mutator(cal, draft);
 			},
-			{ recordHistory }
+			coalesceKey ? { coalesceKey } : undefined
 		);
 	}
 
@@ -545,25 +536,7 @@ export class InspectorPanel extends LitElement {
 		this._updateCalendar((c, draft) => {
 			c.config.layout = layout;
 			const isPortrait = draft.canvas.height > draft.canvas.width;
-			if (layout === 'horizontal') {
-				if (isPortrait) {
-					// On mobile portrait, rotate 90° clockwise to lay down the right vertical edge
-					c.rotation = 90;
-					c.x = 0.84;
-					c.y = 0.5;
-					c.width = 0.84;
-				} else {
-					c.rotation = 0;
-					c.x = 0.5;
-					c.y = 0.84;
-					c.width = 0.88;
-				}
-			} else {
-				c.rotation = 0;
-				c.width = isPortrait ? 0.86 : 0.36;
-				c.x = isPortrait ? 0.5 : 0.72;
-				c.y = isPortrait ? 0.64 : 0.5;
-			}
+			Object.assign(c, getDefaultCalendarPlacement(layout, isPortrait));
 		});
 	}
 
@@ -572,7 +545,6 @@ export class InspectorPanel extends LitElement {
 		if (!cal) return '';
 		const { config } = cal;
 		const { style } = config;
-		const hasPalette = Boolean(this.store.doc.photo.palette);
 		const highlights = config.highlights || {};
 		const highlightCount = Object.keys(highlights).length;
 		const isHighlightMode = Boolean(this.store.highlightEditMode);
@@ -850,7 +822,7 @@ export class InspectorPanel extends LitElement {
 							});
 						}}
 					>
-						${this._t('blendWithPhoto')}${hasPalette ? '' : ''}
+						${this._t('blendWithPhoto')}
 					</sl-switch>
 				</div>
 
@@ -876,7 +848,7 @@ export class InspectorPanel extends LitElement {
 						max="0.96"
 						step="0.01"
 						.value=${cal.width}
-						@sl-input=${(e) => this._updateCalendar((c) => (c.width = Number(e.target.value)), false)}
+						@sl-input=${(e) => this._updateCalendar((c) => (c.width = Number(e.target.value)), 'cal.width')}
 					></sl-range>
 
 					<sl-range
@@ -889,7 +861,7 @@ export class InspectorPanel extends LitElement {
 						@sl-input=${(e) =>
 							this._updateCalendar(
 								(c) => (c.config.style.lunarFontScale = Number(e.target.value)),
-								false
+								'cal.lunarFontScale'
 							)}
 					></sl-range>
 
@@ -899,7 +871,11 @@ export class InspectorPanel extends LitElement {
 						max="1"
 						step="0.02"
 						.value=${style.surfaceOpacity ?? 0}
-						@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.surfaceOpacity = Number(e.target.value)), false)}
+						@sl-input=${(e) =>
+							this._updateCalendar(
+								(c) => (c.config.style.surfaceOpacity = Number(e.target.value)),
+								'cal.surfaceOpacity'
+							)}
 					></sl-range>
 
 					<sl-range
@@ -908,7 +884,11 @@ export class InspectorPanel extends LitElement {
 						max="40"
 						step="1"
 						.value=${style.backdropBlur ?? 0}
-						@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.backdropBlur = Number(e.target.value)), false)}
+						@sl-input=${(e) =>
+							this._updateCalendar(
+								(c) => (c.config.style.backdropBlur = Number(e.target.value)),
+								'cal.backdropBlur'
+							)}
 					></sl-range>
 
 					<sl-range
@@ -917,7 +897,11 @@ export class InspectorPanel extends LitElement {
 						max="120"
 						step="2"
 						.value=${style.borderRadius ?? 0}
-						@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.borderRadius = Number(e.target.value)), false)}
+						@sl-input=${(e) =>
+							this._updateCalendar(
+								(c) => (c.config.style.borderRadius = Number(e.target.value)),
+								'cal.borderRadius'
+							)}
 					></sl-range>
 
 					<div class="row-between">
@@ -927,7 +911,7 @@ export class InspectorPanel extends LitElement {
 							size="small"
 							swatches=${COLOR_SWATCHES}
 							.value=${style.textColor}
-							@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.textColor = e.target.value), false)}
+							@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.textColor = e.target.value), 'cal.textColor')}
 						></sl-color-picker>
 					</div>
 					<div class="row-between">
@@ -938,7 +922,11 @@ export class InspectorPanel extends LitElement {
 							size="small"
 							swatches=${COLOR_SWATCHES}
 							.value=${style.lunarColor}
-							@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.lunarColor = e.target.value), false)}
+							@sl-input=${(e) =>
+								this._updateCalendar(
+									(c) => (c.config.style.lunarColor = e.target.value),
+									'cal.lunarColor'
+								)}
 						></sl-color-picker>
 					</div>
 					<div class="row-between">
@@ -948,7 +936,11 @@ export class InspectorPanel extends LitElement {
 							size="small"
 							swatches=${COLOR_SWATCHES}
 							.value=${style.accentColor}
-							@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.accentColor = e.target.value), false)}
+							@sl-input=${(e) =>
+								this._updateCalendar(
+									(c) => (c.config.style.accentColor = e.target.value),
+									'cal.accentColor'
+								)}
 						></sl-color-picker>
 					</div>
 					<div class="row-between">
@@ -958,7 +950,11 @@ export class InspectorPanel extends LitElement {
 							size="small"
 							swatches=${COLOR_SWATCHES}
 							.value=${style.surfaceColor}
-							@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.surfaceColor = e.target.value), false)}
+							@sl-input=${(e) =>
+								this._updateCalendar(
+									(c) => (c.config.style.surfaceColor = e.target.value),
+									'cal.surfaceColor'
+								)}
 						></sl-color-picker>
 					</div>
 				</div>
@@ -976,13 +972,13 @@ export class InspectorPanel extends LitElement {
 	_renderSelectedLayerControls(layer) {
 		if (!layer || layer.type === 'calendar') return '';
 
-		const updateLayer = (fn, recordHistory = true) => {
+		const updateLayer = (fn, coalesceKey = null) => {
 			this.store.update(
 				(draft) => {
 					const target = draft.layers.find((l) => l.id === layer.id);
 					if (target) fn(target);
 				},
-				{ recordHistory }
+				coalesceKey ? { coalesceKey } : undefined
 			);
 		};
 
@@ -1014,7 +1010,7 @@ export class InspectorPanel extends LitElement {
 									placeholder=${this._t('textPlaceholder')}
 									help-text=${this._t('textHint')}
 									.value=${layer.content}
-									@sl-input=${(e) => updateLayer((l) => (l.content = e.target.value), false)}
+									@sl-input=${(e) => updateLayer((l) => (l.content = e.target.value), `layer.${layer.id}.content`)}
 								></sl-textarea>
 								<sl-select
 									hoist
@@ -1034,7 +1030,11 @@ export class InspectorPanel extends LitElement {
 									min="16"
 									max="240"
 									.value=${layer.fontSize}
-									@sl-input=${(e) => updateLayer((l) => (l.fontSize = Number(e.target.value)), false)}
+									@sl-input=${(e) =>
+										updateLayer(
+											(l) => (l.fontSize = Number(e.target.value)),
+											`layer.${layer.id}.fontSize`
+										)}
 								></sl-range>
 								<div class="row-between">
 									<span>${this._t('textColor')}</span>
@@ -1043,7 +1043,7 @@ export class InspectorPanel extends LitElement {
 										size="small"
 										swatches=${COLOR_SWATCHES}
 										.value=${layer.color}
-										@sl-input=${(e) => updateLayer((l) => (l.color = e.target.value), false)}
+										@sl-input=${(e) => updateLayer((l) => (l.color = e.target.value), `layer.${layer.id}.color`)}
 									></sl-color-picker>
 								</div>
 							`
@@ -1057,7 +1057,7 @@ export class InspectorPanel extends LitElement {
 									min="24"
 									max="320"
 									.value=${layer.size}
-									@sl-input=${(e) => updateLayer((l) => (l.size = Number(e.target.value)), false)}
+									@sl-input=${(e) => updateLayer((l) => (l.size = Number(e.target.value)), `layer.${layer.id}.size`)}
 								></sl-range>
 							`
 						: ''
@@ -1071,7 +1071,7 @@ export class InspectorPanel extends LitElement {
 									max="0.95"
 									step="0.01"
 									.value=${layer.width ?? 0.22}
-									@sl-input=${(e) => updateLayer((l) => (l.width = Number(e.target.value)), false)}
+									@sl-input=${(e) => updateLayer((l) => (l.width = Number(e.target.value)), `layer.${layer.id}.width`)}
 								></sl-range>
 								<sl-range
 									label="${this._t('opacity')} (${Math.round((layer.opacity ?? 1) * 100)}%)"
@@ -1079,7 +1079,11 @@ export class InspectorPanel extends LitElement {
 									max="1"
 									step="0.02"
 									.value=${layer.opacity ?? 1}
-									@sl-input=${(e) => updateLayer((l) => (l.opacity = Number(e.target.value)), false)}
+									@sl-input=${(e) =>
+										updateLayer(
+											(l) => (l.opacity = Number(e.target.value)),
+											`layer.${layer.id}.opacity`
+										)}
 								></sl-range>
 								<sl-switch
 									size="small"
@@ -1097,7 +1101,7 @@ export class InspectorPanel extends LitElement {
 					min="-180"
 					max="180"
 					.value=${layer.rotation}
-					@sl-input=${(e) => updateLayer((l) => (l.rotation = Number(e.target.value)), false)}
+					@sl-input=${(e) => updateLayer((l) => (l.rotation = Number(e.target.value)), `layer.${layer.id}.rotation`)}
 				></sl-range>
 			</div>
 		`;
@@ -1228,7 +1232,7 @@ export class InspectorPanel extends LitElement {
 
 					<sl-button
 						variant="primary"
-						?loading=${this._exporting}
+						?loading=${this.exporting}
 						@click=${() =>
 							this.dispatchEvent(
 								new CustomEvent('export-requested', {
@@ -1246,7 +1250,7 @@ export class InspectorPanel extends LitElement {
 						canShare
 							? html`
 									<sl-button
-										?loading=${this._exporting}
+										?loading=${this.exporting}
 										@click=${() =>
 											this.dispatchEvent(
 												new CustomEvent('export-requested', {

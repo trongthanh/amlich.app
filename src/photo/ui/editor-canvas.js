@@ -443,7 +443,7 @@ export class EditorCanvas extends LitElement {
 					(draft) => {
 						draft.photo.transform.scale = nextScale;
 					},
-					{ recordHistory: false }
+					{ coalesceKey: 'photo.pinch-zoom' }
 				);
 			}
 			return;
@@ -534,8 +534,9 @@ export class EditorCanvas extends LitElement {
 
 	_onPointerUp(event) {
 		this._activePointers.delete(event.pointerId);
-		if (this._activePointers.size < 2) {
+		if (this._activePointers.size < 2 && this._pinchStart) {
 			this._pinchStart = null;
+			this.store?.endCoalesce();
 		}
 		if (this._activePointers.size === 0) {
 			this._dragState = null;
@@ -550,7 +551,7 @@ export class EditorCanvas extends LitElement {
 			(draft) => {
 				draft.photo.transform.scale = Math.min(3, Math.max(0.4, draft.photo.transform.scale + delta));
 			},
-			{ recordHistory: false }
+			{ coalesceKey: 'photo.wheel-zoom' }
 		);
 	}
 

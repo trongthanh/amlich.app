@@ -1,3 +1,5 @@
+import { CALENDAR_STYLE_PRESETS } from './schema.js';
+
 /**
  * LocalStorage persistence for sensible, reusable calendar preferences.
  * Intentionally excludes session-specific data (photo, month/year, per-month highlights, overlays).
@@ -5,21 +7,8 @@
 
 const STORAGE_KEY = 'amlich-photo-cal-prefs-v1';
 
-const ALLOWED_STYLE_KEYS = [
-	'variant',
-	'fontFamily',
-	'textColor',
-	'lunarColor',
-	'accentColor',
-	'surfaceColor',
-	'surfaceOpacity',
-	'backdropBlur',
-	'borderColor',
-	'borderRadius',
-	'fontScale',
-	'lunarFontScale',
-	'textShadow',
-];
+// Derived from the canonical default preset style so new style keys never drift out of persistence
+const ALLOWED_STYLE_KEYS = Object.keys(CALENDAR_STYLE_PRESETS[0].style);
 
 /**
  * Extract only the reusable calendar preferences from a PhotoDoc.

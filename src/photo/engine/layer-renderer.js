@@ -81,6 +81,22 @@ export function renderOverlayLayer(ctx, layer, canvasWidth, canvasHeight, getAss
 
 	ctx.restore();
 
+	if (layer.rotation) {
+		const rad = (layer.rotation * Math.PI) / 180;
+		const cos = Math.abs(Math.cos(rad));
+		const sin = Math.abs(Math.sin(rad));
+		const rotW = width * cos + height * sin;
+		const rotH = width * sin + height * cos;
+		return {
+			x: cx - rotW / 2,
+			y: cy - rotH / 2,
+			cx,
+			cy,
+			width: rotW,
+			height: rotH,
+		};
+	}
+
 	return {
 		x: cx - width / 2,
 		y: cy - height / 2,

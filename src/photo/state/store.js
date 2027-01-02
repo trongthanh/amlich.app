@@ -2,10 +2,26 @@ import { createDefaultDoc } from './schema.js';
 import { saveCalendarPreferences } from './preferences.js';
 
 const MAX_HISTORY = 40;
+const COALESCE_WINDOW_MS = 750;
+
+/**
+ * Collect all assetIds referenced by a PhotoDoc snapshot.
+ * @param {object} doc
+ * @param {Set<string>} out
+ */
+function collectDocAssets(doc, out) {
+	if (doc?.photo?.assetId) out.add(doc.photo.assetId);
+	if (Array.isArray(doc?.layers)) {
+		for (const layer of doc.layers) {
+			if (layer?.assetId) out.add(layer.assetId);
+		}
+	}
+}
 
 /**
  * Lightweight reactive store for PhotoDoc + runtime binary assets (ImageBitmap)
- * with snapshot-based Undo/Redo history, Date Highlighter edit mode, and localStorage persistence.
+ * with snapshot-based Undo/Redo history, gesture coalescing, asset GC, Date Highlighter edit mode,
+ * and localStorage persistence.
  */
 export class PhotoStore extends EventTarget {
 	constructor(initialDoc = createDefaultDoc()) {
@@ -18,6 +34,8 @@ export class PhotoStore extends EventTarget {
 		this._highlightEditMode = false;
 		this._highlightBrush = { effect: 'circle', color: '#facc15' };
 		this._saveTimer = 0;
+		this._coalesceKey = null;
+		this._coalesceTimer = 0;
 		/** @type {Map<string, ImageBitmap | HTMLImageElement>} */
 		this._assets = new Map();
 	}
@@ -50,11 +68,19 @@ export class PhotoStore extends EventTarget {
 		return this._redoStack.length > 0;
 	}
 
+	get assetCount() {
+		return this._assets.size;
+	}
+
 	getAsset(assetId) {
 		return assetId ? (this._assets.get(assetId) ?? null) : null;
 	}
 
 	setAsset(assetId, image) {
+		const prev = this._assets.get(assetId);
+		if (prev && prev !== image && typeof prev.close === 'function') {
+			prev.close();
+		}
 		this._assets.set(assetId, image);
 		this._emit('change');
 	}
@@ -110,41 +136,89 @@ export class PhotoStore extends EventTarget {
 	}
 
 	/**
-	 * Mutate a cloned copy of PhotoDoc and optionally push to undo history.
-	 * @param {(draft: ReturnType<typeof createDefaultDoc>) => void} mutator
-	 * @param {{ recordHistory?: boolean }} [options]
+	 * End any active gesture history-coalescing window (e.g. on slider release or pointerup).
 	 */
-	update(mutator, { recordHistory = true } = {}) {
+	endCoalesce() {
+		this._coalesceKey = null;
+		clearTimeout(this._coalesceTimer);
+	}
+
+	/**
+	 * Mutate a cloned copy of PhotoDoc and optionally push to undo history.
+	 * Pass `coalesceKey` for continuous gestures (sliders, color pickers, wheel/pinch zoom, nudging)
+	 * so the entire gesture records a single undoable snapshot.
+	 *
+	 * @param {(draft: ReturnType<typeof createDefaultDoc>) => void} mutator
+	 * @param {{ recordHistory?: boolean, coalesceKey?: string | null }} [options]
+	 */
+	update(mutator, { recordHistory = true, coalesceKey = null } = {}) {
 		if (recordHistory) {
-			this._undoStack.push(structuredClone(this._doc));
-			if (this._undoStack.length > MAX_HISTORY) {
-				this._undoStack.shift();
+			const isCoalescing = Boolean(coalesceKey) && this._coalesceKey === coalesceKey;
+			if (!isCoalescing) {
+				this._undoStack.push(structuredClone(this._doc));
+				if (this._undoStack.length > MAX_HISTORY) {
+					this._undoStack.shift();
+				}
+				this._redoStack = [];
 			}
-			this._redoStack = [];
+			if (coalesceKey) {
+				this._coalesceKey = coalesceKey;
+				clearTimeout(this._coalesceTimer);
+				this._coalesceTimer = setTimeout(() => {
+					this._coalesceKey = null;
+				}, COALESCE_WINDOW_MS);
+			} else {
+				this.endCoalesce();
+			}
 		}
 		const next = structuredClone(this._doc);
 		mutator(next);
 		this._doc = next;
+		this._gcAssets();
 		this._scheduleSavePreferences();
 		this._emit('change');
 	}
 
 	undo() {
 		if (!this.canUndo) return;
+		this.endCoalesce();
 		this._redoStack.push(structuredClone(this._doc));
 		this._doc = this._undoStack.pop();
 		this._ensureValidSelection();
+		this._gcAssets();
 		this._scheduleSavePreferences();
 		this._emit('change');
 	}
 
 	redo() {
 		if (!this.canRedo) return;
+		this.endCoalesce();
 		this._undoStack.push(structuredClone(this._doc));
 		this._doc = this._redoStack.pop();
 		this._ensureValidSelection();
+		this._gcAssets();
 		this._scheduleSavePreferences();
 		this._emit('change');
+	}
+
+	/**
+	 * Release and remove any ImageBitmap assets no longer referenced by _doc or undo/redo history.
+	 */
+	_gcAssets() {
+		if (this._assets.size === 0) return;
+		const liveIds = new Set();
+		collectDocAssets(this._doc, liveIds);
+		for (const snap of this._undoStack) collectDocAssets(snap, liveIds);
+		for (const snap of this._redoStack) collectDocAssets(snap, liveIds);
+
+		for (const [id, asset] of this._assets.entries()) {
+			if (!liveIds.has(id)) {
+				if (asset && typeof asset.close === 'function') {
+					asset.close();
+				}
+				this._assets.delete(id);
+			}
+		}
 	}
 
 	_scheduleSavePreferences() {

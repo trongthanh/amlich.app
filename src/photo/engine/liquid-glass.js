@@ -92,12 +92,12 @@ function ensureScratch(existing, w, h) {
 export function renderLiquidGlassSlab(sourceCanvas, bounds, opts) {
 	if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return null;
 
-	const { canvasWidth, canvasHeight, rotation = 0, radius, blurPx = 10 } = opts;
+	const { canvasWidth, canvasHeight, rotation = 0, radius, blurPx = 10, maxEdge = 480 } = opts;
 	const { width, height, cx, cy } = bounds;
 
-	// Work at a crisp capped resolution (max 480px longest edge) for <4ms interactive performance
+	// Work at a crisp capped resolution (default 480px for interactive preview; higher for 4K exports)
 	const maxCardEdge = Math.max(width, height);
-	const workScale = Math.min(1, 480 / maxCardEdge);
+	const workScale = Math.min(1, maxEdge / maxCardEdge);
 	const w = Math.max(24, Math.round(width * workScale));
 	const h = Math.max(24, Math.round(height * workScale));
 	// Exact per-axis scale guarantees 1:1 pixel alignment between glass interior and underlying photo
