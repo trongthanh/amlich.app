@@ -1,5 +1,16 @@
-import { describe, it, expect } from 'vitest';
-import { isBrowserRequest, isCurlRequest, isWgetRequest, isAiAgentRequest, acceptsMarkdown, prefersPlainText, isStaticFilePath } from './[[path]].js';
+import { describe, it, expect, vi } from 'vitest';
+import {
+	isBrowserRequest,
+	isCurlRequest,
+	isWgetRequest,
+	isAiAgentRequest,
+	acceptsMarkdown,
+	prefersPlainText,
+	isStaticFilePath,
+	isPhotoHost,
+	isWallpaperAliasHost,
+	onRequest,
+} from './[[path]].js';
 
 function makeRequest(headers = {}) {
 	return new Request('https://amlich.app/', { headers });
@@ -196,5 +207,66 @@ describe('isStaticFilePath', () => {
 
 	it('returns false for empty string', () => {
 		expect(isStaticFilePath('')).toBe(false);
+	});
+});
+
+describe('photo.amlich.app and wallpaper.amlich.app routing', () => {
+	it('identifies photo and wallpaper hostnames', () => {
+		expect(isPhotoHost('photo.amlich.app')).toBe(true);
+		expect(isPhotoHost('amlich.app')).toBe(false);
+		expect(isWallpaperAliasHost('wallpaper.amlich.app')).toBe(true);
+		expect(isWallpaperAliasHost('photo.amlich.app')).toBe(false);
+	});
+
+	it('301 redirects wallpaper.amlich.app to photo.amlich.app preserving path and query', async () => {
+		const fetchSpy = vi.fn();
+		const res = await onRequest({
+			request: new Request('https://wallpaper.amlich.app/?month=2'),
+			env: { ASSETS: { fetch: fetchSpy } },
+			params: { path: [] },
+		});
+
+		expect(res.status).toBe(301);
+		expect(res.headers.get('Location')).toBe('https://photo.amlich.app/?month=2');
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	it('rewrites photo.amlich.app root to /photo/index.html', async () => {
+		const fetchSpy = vi.fn().mockResolvedValue(new Response('ok'));
+		await onRequest({
+			request: new Request('https://photo.amlich.app/'),
+			env: { ASSETS: { fetch: fetchSpy } },
+			params: { path: [] },
+		});
+
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+		const fetchedReq = fetchSpy.mock.calls[0][0];
+		expect(new URL(fetchedReq.url).pathname).toBe('/photo/index.html');
+	});
+
+	it('serves static assets on photo.amlich.app without rewriting to /photo/index.html', async () => {
+		const fetchSpy = vi.fn().mockResolvedValue(new Response('svg'));
+		await onRequest({
+			request: new Request('https://photo.amlich.app/app-icon.svg'),
+			env: { ASSETS: { fetch: fetchSpy } },
+			params: { path: ['app-icon.svg'] },
+		});
+
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+		const fetchedReq = fetchSpy.mock.calls[0][0];
+		expect(new URL(fetchedReq.url).pathname).toBe('/app-icon.svg');
+	});
+
+	it('301 redirects legacy /wallpaper-maker/ to /photo/', async () => {
+		const fetchSpy = vi.fn();
+		const res = await onRequest({
+			request: new Request('https://amlich.app/wallpaper-maker/'),
+			env: { ASSETS: { fetch: fetchSpy } },
+			params: { path: ['wallpaper-maker'] },
+		});
+
+		expect(res.status).toBe(301);
+		expect(res.headers.get('Location')).toBe('https://amlich.app/photo/');
+		expect(fetchSpy).not.toHaveBeenCalled();
 	});
 });

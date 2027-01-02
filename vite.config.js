@@ -16,7 +16,7 @@ export default {
 		rolldownOptions: {
 			input: {
 				main: path.resolve(__dirname, 'src/index.html'),
-				wallpaperMaker: path.resolve(__dirname, 'src/wallpaper-maker/index.html'),
+				photo: path.resolve(__dirname, 'src/photo/index.html'),
 			},
 		},
 	},

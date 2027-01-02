@@ -81,14 +81,46 @@ export function isStaticFilePath(pathStr) {
 	return /\.[a-zA-Z0-9]+$/.test(pathStr);
 }
 
+export function isPhotoHost(hostname) {
+	return hostname.toLowerCase() === 'photo.amlich.app';
+}
+
+export function isWallpaperAliasHost(hostname) {
+	return hostname.toLowerCase() === 'wallpaper.amlich.app';
+}
+
 export async function onRequest(context) {
 	const { request, env, params } = context;
+	const url = new URL(request.url);
+	const hostname = url.hostname.toLowerCase();
 
-	// Parse path first — needed for static file check before anything else
+	// Parse path first — needed for static file and subdomain checks
 	const pathStr = (params.path || []).join('/');
 
-	// Static file requests (e.g. /llms.txt) → serve as-is for all clients
+	// Redirect wallpaper.amlich.app alias → photo.amlich.app (301)
+	if (isWallpaperAliasHost(hostname)) {
+		const target = new URL(url.pathname + url.search, 'https://photo.amlich.app');
+		return Response.redirect(target.toString(), 301);
+	}
+
+	// Legacy /wallpaper-maker route → /photo/
+	if (pathStr === 'wallpaper-maker' || pathStr.startsWith('wallpaper-maker/')) {
+		return Response.redirect(new URL('/photo/', url.origin).toString(), 301);
+	}
+
+	// Static file requests (e.g. /llms.txt, /assets/*, /css/*) → serve as-is for all clients
 	if (pathStr && isStaticFilePath(pathStr)) {
+		return env.ASSETS.fetch(request);
+	}
+
+	// photo.amlich.app serves the Photo Wallpaper Maker app at root
+	if (isPhotoHost(hostname)) {
+		const photoUrl = new URL('/photo/index.html', url.origin);
+		return env.ASSETS.fetch(new Request(photoUrl, request));
+	}
+
+	// Direct /photo route on main domain → serve the Photo app directly (skip CLI date parser)
+	if (pathStr === 'photo' || pathStr.startsWith('photo/')) {
 		return env.ASSETS.fetch(request);
 	}
 
