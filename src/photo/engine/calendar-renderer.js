@@ -22,7 +22,9 @@ export function getCalendarBounds(layer, canvasWidth, canvasHeight) {
 	const cy = layer.y * canvasHeight;
 
 	if (isHorizontal) {
-		const width = Math.max(480, layer.width * canvasWidth);
+		// Scale strip length against the canvas long edge so 90°-rotated portrait strips span the vertical edge cleanly
+		const longEdge = Math.max(canvasWidth, canvasHeight);
+		const width = Math.max(480, layer.width * longEdge);
 		const paddingX = width * 0.028;
 		const paddingY = width * 0.018;
 		const headerHeight = width * 0.038;
@@ -336,5 +338,22 @@ export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight) {
 	}
 
 	ctx.restore();
+
+	// Return axis-aligned bounding box in canvas coordinates for selection handles and pointer hit-testing
+	if (layer.rotation) {
+		const rad = (layer.rotation * Math.PI) / 180;
+		const cos = Math.abs(Math.cos(rad));
+		const sin = Math.abs(Math.sin(rad));
+		const rotW = bounds.width * cos + bounds.height * sin;
+		const rotH = bounds.width * sin + bounds.height * cos;
+		return {
+			...bounds,
+			x: bounds.cx - rotW / 2,
+			y: bounds.cy - rotH / 2,
+			width: rotW,
+			height: rotH,
+		};
+	}
+
 	return bounds;
 }

@@ -320,9 +320,26 @@ export class InspectorPanel extends LitElement {
 						@sl-change=${(e) => {
 							const preset = getPresetById(CANVAS_PRESETS, e.target.value);
 							this.store.update((draft) => {
+								const wasPortrait = draft.canvas.height > draft.canvas.width;
+								const isPortrait = preset.height > preset.width;
 								draft.canvas.presetId = preset.id;
 								draft.canvas.width = preset.width;
 								draft.canvas.height = preset.height;
+
+								const cal = draft.layers.find((l) => l.type === 'calendar');
+								if (cal && wasPortrait !== isPortrait) {
+									if (cal.config.layout === 'horizontal') {
+										cal.rotation = isPortrait ? 90 : 0;
+										cal.x = isPortrait ? 0.84 : 0.5;
+										cal.y = isPortrait ? 0.5 : 0.84;
+										cal.width = isPortrait ? 0.84 : 0.88;
+									} else {
+										cal.rotation = 0;
+										cal.width = isPortrait ? 0.86 : 0.36;
+										cal.x = isPortrait ? 0.5 : 0.72;
+										cal.y = isPortrait ? 0.64 : 0.5;
+									}
+								}
 							});
 						}}
 					>
@@ -478,13 +495,23 @@ export class InspectorPanel extends LitElement {
 			c.config.layout = layout;
 			const isPortrait = draft.canvas.height > draft.canvas.width;
 			if (layout === 'horizontal') {
-				c.x = 0.5;
-				c.y = 0.84;
-				c.width = 0.88;
+				if (isPortrait) {
+					// On mobile portrait, rotate 90° clockwise to lay down the right vertical edge
+					c.rotation = 90;
+					c.x = 0.84;
+					c.y = 0.5;
+					c.width = 0.84;
+				} else {
+					c.rotation = 0;
+					c.x = 0.5;
+					c.y = 0.84;
+					c.width = 0.88;
+				}
 			} else {
-				c.width = isPortrait ? 0.84 : 0.36;
+				c.rotation = 0;
+				c.width = isPortrait ? 0.86 : 0.36;
 				c.x = isPortrait ? 0.5 : 0.72;
-				c.y = isPortrait ? 0.62 : 0.5;
+				c.y = isPortrait ? 0.64 : 0.5;
 			}
 		});
 	}
@@ -602,19 +629,6 @@ export class InspectorPanel extends LitElement {
 											c.config.stylePresetId = preset.id;
 											c.config.style = { ...preset.style };
 											c.config.blendWithPhoto = preset.adaptiveColor;
-											if (preset.layout !== c.config.layout) {
-												c.config.layout = preset.layout;
-												const isPortrait = draft.canvas.height > draft.canvas.width;
-												if (preset.layout === 'horizontal') {
-													c.x = 0.5;
-													c.y = 0.84;
-													c.width = 0.88;
-												} else {
-													c.width = isPortrait ? 0.84 : 0.36;
-													c.x = isPortrait ? 0.5 : 0.72;
-													c.y = isPortrait ? 0.62 : 0.5;
-												}
-											}
 											if (preset.adaptiveColor && draft.photo.palette) {
 												applyPaletteToCalendar(c, draft.photo.palette);
 											}

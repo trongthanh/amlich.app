@@ -81,7 +81,7 @@ export const ART_FILTER_PRESETS = [
 ];
 
 /**
- * Curated photo calendar presets.
+ * Curated photo calendar style presets (pure visual treatment, independent of grid/strip layout).
  * - Floating Clean is the default.
  * - Presets with `adaptiveColor: true` automatically harmonize with the photo's average theme palette.
  */
@@ -91,7 +91,6 @@ export const CALENDAR_STYLE_PRESETS = [
 		labelKey: 'presetFloatingClean',
 		label: 'Floating Clean',
 		adaptiveColor: true,
-		layout: 'grid',
 		style: {
 			variant: 'floating',
 			fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -111,7 +110,6 @@ export const CALENDAR_STYLE_PRESETS = [
 		labelKey: 'presetMinimalGlass',
 		label: 'Minimal Glass',
 		adaptiveColor: true,
-		layout: 'grid',
 		style: {
 			variant: 'glass',
 			fontFamily: '"Be Vietnam Pro", system-ui, sans-serif',
@@ -131,7 +129,6 @@ export const CALENDAR_STYLE_PRESETS = [
 		labelKey: 'presetEditorial',
 		label: 'Editorial',
 		adaptiveColor: true,
-		layout: 'grid',
 		style: {
 			variant: 'editorial',
 			fontFamily: '"Playfair Display", Georgia, serif',
@@ -151,7 +148,6 @@ export const CALENDAR_STYLE_PRESETS = [
 		labelKey: 'presetFilmFrame',
 		label: 'Film Frame',
 		adaptiveColor: true,
-		layout: 'grid',
 		style: {
 			variant: 'film',
 			fontFamily: '"Be Vietnam Pro", system-ui, sans-serif',
@@ -167,31 +163,10 @@ export const CALENDAR_STYLE_PRESETS = [
 		},
 	},
 	{
-		id: 'horizontal-strip',
-		labelKey: 'presetHorizontalStrip',
-		label: 'Desktop Strip',
-		adaptiveColor: true,
-		layout: 'horizontal',
-		style: {
-			variant: 'strip',
-			fontFamily: '"Be Vietnam Pro", system-ui, sans-serif',
-			textColor: '#fafafa',
-			lunarColor: 'rgba(250, 250, 250, 0.7)',
-			accentColor: '#f87171',
-			surfaceColor: '#18181b',
-			surfaceOpacity: 0.42,
-			borderColor: 'rgba(255, 255, 255, 0.18)',
-			borderRadius: 16,
-			fontScale: 1,
-			textShadow: false,
-		},
-	},
-	{
 		id: 'traditional-tet',
 		labelKey: 'presetTraditionalTet',
 		label: 'Traditional Tết',
 		adaptiveColor: false,
-		layout: 'grid',
 		style: {
 			variant: 'tet',
 			fontFamily: '"Noto Serif", Georgia, serif',
@@ -357,7 +332,7 @@ export function createDefaultDoc(now = new Date(), locale = 'vi') {
 					year: now.getFullYear(),
 					month: now.getMonth() + 1,
 					weekStart: 'mon',
-					layout: calPreset.layout,
+					layout: 'grid',
 					showLunar: true,
 					showCanChi: true,
 					highlightHolidays: true,
