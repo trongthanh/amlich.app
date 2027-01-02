@@ -59,8 +59,9 @@ const STRINGS = {
 		cardBlur: 'Background Blur',
 		cornerRadius: 'Corner Radius',
 		textColor: 'Text Color',
+		lunarColor: 'Lunar Color',
 		accentColor: 'Accent Color',
-		surfaceColor: 'Surface Color',
+		surfaceColor: 'Background Color',
 
 		// Overlays tab
 		addText: 'Text Overlay',
@@ -191,8 +192,9 @@ const STRINGS = {
 		cardBlur: 'Độ mờ nền lịch',
 		cornerRadius: 'Bo góc',
 		textColor: 'Màu chữ',
+		lunarColor: 'Màu âm lịch',
 		accentColor: 'Màu nhấn (CN / Mùng 1)',
-		surfaceColor: 'Màu nền thẻ',
+		surfaceColor: 'Màu nền',
 
 		// Overlays tab
 		addText: 'Chèn chữ',

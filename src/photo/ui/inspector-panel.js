@@ -705,10 +705,10 @@ export class InspectorPanel extends LitElement {
 					></sl-range>
 
 					<sl-range
-						label="${this._t('cornerRadius')} (${style.borderRadius ?? 0}px)"
+						label="${this._t('cornerRadius')} (${style.borderRadius ?? 0})"
 						min="0"
-						max="48"
-						step="1"
+						max="120"
+						step="2"
 						.value=${style.borderRadius ?? 0}
 						@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.borderRadius = Number(e.target.value)), false)}
 					></sl-range>
@@ -721,6 +721,17 @@ export class InspectorPanel extends LitElement {
 							swatches=${COLOR_SWATCHES}
 							.value=${style.textColor}
 							@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.textColor = e.target.value), false)}
+						></sl-color-picker>
+					</div>
+					<div class="row-between">
+						<span>${this._t('lunarColor')}</span>
+						<sl-color-picker
+							hoist
+							opacity
+							size="small"
+							swatches=${COLOR_SWATCHES}
+							.value=${style.lunarColor}
+							@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.lunarColor = e.target.value), false)}
 						></sl-color-picker>
 					</div>
 					<div class="row-between">
