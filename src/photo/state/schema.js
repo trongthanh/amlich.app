@@ -103,6 +103,7 @@ export const CALENDAR_STYLE_PRESETS = [
 			borderColor: 'rgba(255, 255, 255, 0.22)',
 			borderRadius: 0,
 			fontScale: 1.04,
+			lunarFontScale: 1,
 			textShadow: true,
 		},
 	},
@@ -123,6 +124,7 @@ export const CALENDAR_STYLE_PRESETS = [
 			borderColor: 'rgba(255, 255, 255, 0.42)',
 			borderRadius: 28,
 			fontScale: 1,
+			lunarFontScale: 1,
 			textShadow: true,
 		},
 	},
@@ -143,6 +145,7 @@ export const CALENDAR_STYLE_PRESETS = [
 			borderColor: 'rgba(255, 255, 255, 0.28)',
 			borderRadius: 6,
 			fontScale: 1,
+			lunarFontScale: 1,
 			textShadow: true,
 		},
 	},
@@ -163,6 +166,7 @@ export const CALENDAR_STYLE_PRESETS = [
 			borderColor: 'rgba(24, 24, 27, 0.14)',
 			borderRadius: 10,
 			fontScale: 0.96,
+			lunarFontScale: 1,
 			textShadow: false,
 		},
 	},
@@ -183,9 +187,18 @@ export const CALENDAR_STYLE_PRESETS = [
 			borderColor: 'rgba(250, 204, 21, 0.58)',
 			borderRadius: 16,
 			fontScale: 1,
+			lunarFontScale: 1,
 			textShadow: false,
 		},
 	},
+];
+
+export const HIGHLIGHT_EFFECTS = [
+	{ id: 'circle', labelKey: 'highlightCircle' },
+	{ id: 'rounded-square', labelKey: 'highlightRoundedSquare' },
+	{ id: 'solid-square', labelKey: 'highlightSolidSquare' },
+	{ id: 'check', labelKey: 'highlightCheck' },
+	{ id: 'text-color', labelKey: 'highlightTextColor' },
 ];
 
 // Curated initial list of frequently used emojis (extensible with usage tracking beacon later)
@@ -338,6 +351,7 @@ export function createDefaultDoc(now = new Date(), locale = 'vi') {
 					month: now.getMonth() + 1,
 					weekStart: 'mon',
 					layout: 'grid',
+					showTitle: true,
 					showLunar: true,
 					showCanChi: true,
 					highlightHolidays: true,
@@ -345,6 +359,7 @@ export function createDefaultDoc(now = new Date(), locale = 'vi') {
 					locale,
 					stylePresetId: calPreset.id,
 					style: { ...calPreset.style },
+					highlights: {},
 				},
 			},
 		],

@@ -8,13 +8,18 @@ import {
 	createLayerId,
 	getPresetById,
 } from '../state/schema.js';
+import { applyCalendarPreferences, loadCalendarPreferences } from '../state/preferences.js';
 import { downloadWallpaper } from '../engine/exporter.js';
 import { extractPaletteFromImage } from '../engine/color-extract.js';
 import { getInitialLang, t } from '../i18n.js';
 import './editor-canvas.js';
 import './inspector-panel.js';
+import './onboarding-guide.js';
 
 export const ELEMENT_NAME = 'photo-editor-app';
+
+const ONBOARDING_STORAGE_KEY = 'amlich-photo-onboarded';
+const CANVAS_HINT_STORAGE_KEY = 'amlich-photo-hint-seen';
 
 const MOBILE_TABS = [
 	{ id: 'photo', labelKey: 'tabPhoto', icon: 'image' },
@@ -37,6 +42,8 @@ export class PhotoEditorApp extends LitElement {
 		_mobileDrawerHeight: { state: true },
 		_lang: { state: true },
 		_theme: { state: true },
+		_showOnboarding: { state: true },
+		_showCanvasHint: { state: true },
 	};
 
 	static styles = css`
@@ -311,7 +318,10 @@ export class PhotoEditorApp extends LitElement {
 				? 'light'
 				: 'dark';
 
-		const initialDoc = createDefaultDoc(new Date(), this._lang);
+		const initialDoc = applyCalendarPreferences(
+			createDefaultDoc(new Date(), this._lang),
+			loadCalendarPreferences()
+		);
 		// Default to mobile wallpaper aspect ratio when opened on a phone viewport
 		if (typeof window !== 'undefined' && window.innerWidth <= 860) {
 			const mobilePreset = getPresetById(CANVAS_PRESETS, 'mobile-iphone');
@@ -320,9 +330,17 @@ export class PhotoEditorApp extends LitElement {
 			initialDoc.canvas.height = mobilePreset.height;
 			const cal = initialDoc.layers.find((l) => l.type === 'calendar');
 			if (cal) {
-				cal.x = 0.5;
-				cal.y = 0.64;
-				cal.width = 0.86;
+				if (cal.config.layout === 'horizontal') {
+					cal.rotation = 90;
+					cal.x = 0.84;
+					cal.y = 0.5;
+					cal.width = 0.84;
+				} else {
+					cal.rotation = 0;
+					cal.x = 0.5;
+					cal.y = 0.64;
+					cal.width = 0.86;
+				}
 			}
 		}
 
@@ -331,6 +349,13 @@ export class PhotoEditorApp extends LitElement {
 		this._mobileTab = 'photo';
 		this._mobileDrawerOpen = false;
 		this._mobileDrawerHeight = 0;
+		try {
+			this._showOnboarding = !localStorage.getItem(ONBOARDING_STORAGE_KEY);
+			this._showCanvasHint = !localStorage.getItem(CANVAS_HINT_STORAGE_KEY);
+		} catch {
+			this._showOnboarding = false;
+			this._showCanvasHint = false;
+		}
 		this._onStoreChange = () => this.requestUpdate();
 		this.store.addEventListener('change', this._onStoreChange);
 	}
@@ -456,7 +481,7 @@ export class PhotoEditorApp extends LitElement {
 	_getMobileFocusLayerId() {
 		if (!this._mobileDrawerOpen || !this.store) return null;
 		const layers = this.store.doc.layers;
-		if (this._mobileTab === 'calendar') {
+		if (this.store.highlightEditMode || this._mobileTab === 'calendar') {
 			return layers.find((l) => l.type === 'calendar' && l.visible)?.id ?? null;
 		}
 		if (this._mobileTab === 'overlays') {
@@ -468,6 +493,29 @@ export class PhotoEditorApp extends LitElement {
 			return null;
 		}
 		return null;
+	}
+
+	_openOnboarding() {
+		this._showOnboarding = true;
+	}
+
+	_dismissOnboarding() {
+		this._showOnboarding = false;
+		try {
+			localStorage.setItem(ONBOARDING_STORAGE_KEY, '1');
+		} catch {
+			// Ignore storage errors in private mode
+		}
+	}
+
+	_dismissCanvasHint() {
+		if (!this._showCanvasHint) return;
+		this._showCanvasHint = false;
+		try {
+			localStorage.setItem(CANVAS_HINT_STORAGE_KEY, '1');
+		} catch {
+			// Ignore storage errors in private mode
+		}
 	}
 
 	_handleFontLoaded() {
@@ -492,6 +540,14 @@ export class PhotoEditorApp extends LitElement {
 
 				<div class="toolbar">
 					${this._statusMessage ? html`<span class="status">${this._statusMessage}</span>` : ''}
+					<button
+						class="icon-btn"
+						title=${this._t('helpTitle')}
+						aria-label=${this._t('helpTitle')}
+						@click=${this._openOnboarding}
+					>
+						?
+					</button>
 					<button class="lang-btn" title=${this._t('langToggle')} @click=${this._toggleLang}>
 						${this._lang.toUpperCase()}
 					</button>
@@ -563,6 +619,7 @@ export class PhotoEditorApp extends LitElement {
 				@overlay-image-selected=${(e) => this._loadOverlayImageFile(e.detail.file)}
 				@export-requested=${(e) => this._handleExport(e.detail)}
 				@font-loaded=${this._handleFontLoaded}
+				@dismiss-canvas-hint=${this._dismissCanvasHint}
 			>
 				<editor-canvas
 					.store=${this.store}
@@ -570,6 +627,7 @@ export class PhotoEditorApp extends LitElement {
 					.drawerOpen=${this._mobileDrawerOpen}
 					.drawerHeight=${this._mobileDrawerHeight}
 					.focusLayerId=${this._getMobileFocusLayerId()}
+					.showCanvasHint=${this._showCanvasHint && !this._showOnboarding}
 				></editor-canvas>
 				<inspector-panel class="desktop-inspector" .store=${this.store} .lang=${this._lang}></inspector-panel>
 			</div>
@@ -636,6 +694,12 @@ export class PhotoEditorApp extends LitElement {
 					hide-tabs
 				></inspector-panel>
 			</sl-drawer>
+
+			<onboarding-guide
+				.open=${this._showOnboarding}
+				.lang=${this._lang}
+				@onboarding-done=${this._dismissOnboarding}
+			></onboarding-guide>
 		`;
 	}
 }

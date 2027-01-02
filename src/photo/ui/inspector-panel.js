@@ -4,6 +4,7 @@ import {
 	CALENDAR_STYLE_PRESETS,
 	CANVAS_PRESETS,
 	FREQUENT_EMOJIS,
+	HIGHLIGHT_EFFECTS,
 	applyPaletteToCalendar,
 	createEmojiLayer,
 	createRandomBackdrop,
@@ -190,6 +191,56 @@ export class InspectorPanel extends LitElement {
 			color: var(--app-muted);
 			font-size: 0.78rem;
 			line-height: 1.35;
+		}
+
+		.highlight-box {
+			display: flex;
+			flex-direction: column;
+			gap: 0.6rem;
+			padding: 0.65rem;
+			border-radius: var(--sl-border-radius-medium);
+			background: var(--app-elevated);
+			border: 1px solid var(--app-border);
+		}
+
+		.mini-day-grid {
+			display: grid;
+			grid-template-columns: repeat(7, minmax(0, 1fr));
+			gap: 0.25rem;
+		}
+
+		.mini-day-btn {
+			position: relative;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			height: 1.75rem;
+			border-radius: 6px;
+			border: 1px solid var(--app-border);
+			background: var(--app-surface);
+			color: var(--app-text);
+			font: inherit;
+			font-size: 0.72rem;
+			font-weight: 600;
+			cursor: pointer;
+			padding: 0;
+		}
+
+		.mini-day-btn:hover {
+			border-color: var(--app-muted);
+		}
+
+		.mini-day-btn.highlighted {
+			border-width: 2px;
+			font-weight: 700;
+		}
+
+		.mini-day-dot {
+			position: absolute;
+			bottom: 2px;
+			width: 4px;
+			height: 4px;
+			border-radius: 999px;
 		}
 
 		sl-range::part(form-control-label),
@@ -522,6 +573,11 @@ export class InspectorPanel extends LitElement {
 		const { config } = cal;
 		const { style } = config;
 		const hasPalette = Boolean(this.store.doc.photo.palette);
+		const highlights = config.highlights || {};
+		const highlightCount = Object.keys(highlights).length;
+		const isHighlightMode = Boolean(this.store.highlightEditMode);
+		const brush = this.store.highlightBrush;
+		const daysInMonth = new Date(config.year, config.month, 0).getDate();
 
 		return html`
 			<div class="stack">
@@ -554,6 +610,14 @@ export class InspectorPanel extends LitElement {
 
 					<sl-switch
 						size="small"
+						.checked=${config.showTitle !== false}
+						@sl-change=${(e) => this._updateCalendar((c) => (c.config.showTitle = e.target.checked))}
+					>
+						${this._t('showTitle')}
+					</sl-switch>
+
+					<sl-switch
+						size="small"
 						.checked=${config.showLunar}
 						@sl-change=${(e) => this._updateCalendar((c) => (c.config.showLunar = e.target.checked))}
 					>
@@ -563,7 +627,7 @@ export class InspectorPanel extends LitElement {
 					<sl-switch
 						size="small"
 						.checked=${config.showCanChi}
-						?disabled=${!config.showLunar}
+						?disabled=${!config.showLunar || config.showTitle === false}
 						@sl-change=${(e) => this._updateCalendar((c) => (c.config.showCanChi = e.target.checked))}
 					>
 						${this._t('showCanChi')}
@@ -589,6 +653,135 @@ export class InspectorPanel extends LitElement {
 							${this._t('sunStart')}
 						</sl-button>
 					</div>
+				</div>
+
+				<div class="section">
+					<h3 class="section-title">${this._t('dateHighlighter')}</h3>
+					${
+						!isHighlightMode
+							? html`
+									<div class="row">
+										<sl-button
+											size="small"
+											style="flex:1"
+											outline
+											@click=${() => this.store.setHighlightEditMode(true)}
+										>
+											<sl-icon slot="prefix" name="highlighter"></sl-icon>
+											${this._t('editHighlights')}
+										</sl-button>
+										${
+											highlightCount > 0
+												? html`
+														<sl-button
+															size="small"
+															variant="danger"
+															outline
+															@click=${() => this.store.clearDateHighlights()}
+														>
+															${this._t('highlightClearAll')}
+														</sl-button>
+													`
+												: ''
+										}
+									</div>
+									${
+										highlightCount > 0
+											? html`<span class="muted"
+													>${this._t('highlightCount', highlightCount)}</span
+												>`
+											: ''
+									}
+								`
+							: html`
+									<div class="highlight-box">
+										<span class="muted">${this._t('highlightHint')}</span>
+
+										<div class="section">
+											<span class="muted">${this._t('highlightEffect')}</span>
+											<div class="chip-grid">
+												${HIGHLIGHT_EFFECTS.map(
+													(eff) => html`
+														<sl-button
+															size="small"
+															variant=${brush.effect === eff.id ? 'primary' : 'default'}
+															?outline=${brush.effect !== eff.id}
+															@click=${() => this.store.setHighlightBrush({ effect: eff.id })}
+														>
+															${this._t(eff.labelKey)}
+														</sl-button>
+													`
+												)}
+											</div>
+										</div>
+
+										<div class="row-between">
+											<span>${this._t('highlightColor')}</span>
+											<sl-color-picker
+												hoist
+												size="small"
+												swatches=${COLOR_SWATCHES}
+												.value=${brush.color}
+												@sl-input=${(e) => this.store.setHighlightBrush({ color: e.target.value })}
+											></sl-color-picker>
+										</div>
+
+										<div
+											class="mini-day-grid"
+											role="group"
+											aria-label=${this._t('dateHighlighter')}
+										>
+											${Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+												const entry = highlights[String(day)];
+												return html`
+													<button
+														type="button"
+														class="mini-day-btn ${entry ? 'highlighted' : ''}"
+														style=${entry ? `border-color: ${entry.color};` : ''}
+														aria-pressed=${String(Boolean(entry))}
+														@click=${() => this.store.toggleDateHighlight(day)}
+													>
+														${day}
+														${
+															entry
+																? html`<span
+																		class="mini-day-dot"
+																		style="background: ${entry.color}"
+																	></span>`
+																: ''
+														}
+													</button>
+												`;
+											})}
+										</div>
+
+										<div class="row">
+											<sl-button
+												size="small"
+												variant="primary"
+												style="flex:1"
+												@click=${() => this.store.setHighlightEditMode(false)}
+											>
+												${this._t('highlightSave')}
+											</sl-button>
+											${
+												highlightCount > 0
+													? html`
+															<sl-button
+																size="small"
+																variant="danger"
+																outline
+																@click=${() => this.store.clearDateHighlights()}
+															>
+																${this._t('highlightClearAll')}
+															</sl-button>
+														`
+													: ''
+											}
+										</div>
+									</div>
+								`
+					}
 				</div>
 
 				<div class="section">
@@ -684,6 +877,20 @@ export class InspectorPanel extends LitElement {
 						step="0.01"
 						.value=${cal.width}
 						@sl-input=${(e) => this._updateCalendar((c) => (c.width = Number(e.target.value)), false)}
+					></sl-range>
+
+					<sl-range
+						label="${this._t('lunarFontSize')} (${Math.round((style.lunarFontScale ?? 1) * 100)}%)"
+						min="0.6"
+						max="1.6"
+						step="0.05"
+						?disabled=${!config.showLunar}
+						.value=${style.lunarFontScale ?? 1}
+						@sl-input=${(e) =>
+							this._updateCalendar(
+								(c) => (c.config.style.lunarFontScale = Number(e.target.value)),
+								false
+							)}
 					></sl-range>
 
 					<sl-range

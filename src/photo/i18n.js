@@ -43,18 +43,20 @@ const STRINGS = {
 		monthAndLunar: 'Month & Lunisolar',
 		month: 'Month',
 		year: 'Year',
+		showTitle: 'Show Month & Year Title',
 		showLunar: 'Lunisolar Calendar (Âm Lịch)',
 		showCanChi: 'Can Chi Subtitle',
 		monStart: 'Mon Start',
 		sunStart: 'Sun Start',
 		calendarLayout: 'Layout',
 		layoutGrid: 'Month Grid',
-		layoutHorizontal: 'Horizontal Strip',
+		layoutHorizontal: 'Linear Strip',
 		stylePreset: 'Style Preset',
 		blendWithPhoto: 'Match photo colors',
 		typographyAndStyle: 'Typography & Style',
 		font: 'Font',
 		calendarSize: 'Calendar Size',
+		lunarFontSize: 'Lunar Date Size',
 		cardOpacity: 'Card Opacity',
 		cardBlur: 'Background Blur',
 		cornerRadius: 'Corner Radius',
@@ -62,6 +64,41 @@ const STRINGS = {
 		lunarColor: 'Lunar Color',
 		accentColor: 'Accent Color',
 		surfaceColor: 'Background Color',
+
+		// Date Highlighter
+		dateHighlighter: 'Date Highlighter',
+		editHighlights: 'Highlight Dates',
+		highlightCount: (n) => `${n} date${n === 1 ? '' : 's'} highlighted`,
+		highlightHint: 'Tap dates on the calendar preview or below to highlight them.',
+		highlightEffect: 'Highlight Effect',
+		highlightColor: 'Highlight Color',
+		highlightCircle: 'Stroked Circle',
+		highlightRoundedSquare: 'Rounded Square',
+		highlightSolidSquare: 'Marker Fill',
+		highlightCheck: 'Check Mark ✓',
+		highlightTextColor: 'Text Color',
+		highlightSave: 'Save & Exit',
+		highlightClearAll: 'Clear All',
+		highlightBanner: 'Tap dates on the calendar to highlight',
+
+		// Onboarding & Help
+		helpTitle: 'Quick Guide',
+		canvasHint: 'Drag calendar to move · Drag corner dots to resize',
+		onboardTitle: 'Welcome to photo.amlich.app',
+		onboardSubtitle:
+			'Turn any photo into a Vietnamese lunisolar calendar wallpaper — 100% private in your browser.',
+		onboardStep1Title: '1. Pick & Frame Your Photo',
+		onboardStep1Desc:
+			'Choose, drop, or paste any photo (or shuffle the abstract gradient), then drag or pinch to reframe.',
+		onboardStep2Title: '2. Style & Highlight the Calendar',
+		onboardStep2Desc:
+			'Drag the calendar anywhere, pull the 4 corner dots to resize, try Liquid Glass, or highlight special dates.',
+		onboardStep3Title: '3. Add Overlays & Export',
+		onboardStep3Desc:
+			'Add custom text, emoji, or transparent images, then export full-resolution wallpaper for desktop or mobile.',
+		onboardStart: 'Get Started',
+		onboardSkip: 'Skip',
+		onboardNext: 'Next',
 
 		// Overlays tab
 		addText: 'Text Overlay',
@@ -176,6 +213,7 @@ const STRINGS = {
 		monthAndLunar: 'Tháng & Âm lịch',
 		month: 'Tháng',
 		year: 'Năm',
+		showTitle: 'Hiện tiêu đề tháng & năm',
 		showLunar: 'Hiện Âm lịch',
 		showCanChi: 'Hiện Can Chi',
 		monStart: 'Đầu tuần T2',
@@ -188,6 +226,7 @@ const STRINGS = {
 		typographyAndStyle: 'Kiểu chữ & màu sắc',
 		font: 'Phông chữ',
 		calendarSize: 'Kích thước lịch',
+		lunarFontSize: 'Cỡ chữ âm lịch',
 		cardOpacity: 'Độ trong suốt nền lịch',
 		cardBlur: 'Độ mờ nền lịch',
 		cornerRadius: 'Bo góc',
@@ -195,6 +234,41 @@ const STRINGS = {
 		lunarColor: 'Màu âm lịch',
 		accentColor: 'Màu nhấn',
 		surfaceColor: 'Màu nền',
+
+		// Date Highlighter
+		dateHighlighter: 'Đánh dấu ngày',
+		editHighlights: 'Chọn ngày đánh dấu',
+		highlightCount: (n) => `Đã đánh dấu ${n} ngày`,
+		highlightHint: 'Chạm trực tiếp ngày trên lịch hoặc chọn bên dưới để đánh dấu.',
+		highlightEffect: 'Kiểu đánh dấu',
+		highlightColor: 'Màu đánh dấu',
+		highlightCircle: 'Vòng tròn',
+		highlightRoundedSquare: 'Khung bo góc',
+		highlightSolidSquare: 'Bút nhớ dòng',
+		highlightCheck: 'Dấu tích ✓',
+		highlightTextColor: 'Màu chữ',
+		highlightSave: 'Lưu & Thoát',
+		highlightClearAll: 'Xóa hết',
+		highlightBanner: 'Chạm vào ngày trên lịch để đánh dấu',
+
+		// Onboarding & Help
+		helpTitle: 'Hướng dẫn nhanh',
+		canvasHint: 'Kéo lịch để di chuyển · Kéo 4 chấm góc để đổi kích thước',
+		onboardTitle: 'Chào mừng đến photo.amlich.app',
+		onboardSubtitle:
+			'Tạo hình nền lịch Âm Dương từ ảnh cá nhân — xử lý 100% ngay trên trình duyệt, không tải ảnh lên máy chủ.',
+		onboardStep1Title: '1. Chọn ảnh & cắt khung',
+		onboardStep1Desc:
+			'Tải lên, kéo thả hoặc dán ảnh (hoặc đổi nền trừu tượng), sau đó kéo / chụm tay để căn chỉnh.',
+		onboardStep2Title: '2. Tùy chỉnh lịch & đánh dấu ngày',
+		onboardStep2Desc:
+			'Kéo lịch đến vị trí bất kỳ, kéo 4 chấm góc để phóng to/nhỏ, thử hiệu ứng Kính mờ hoặc đánh dấu ngày quan trọng.',
+		onboardStep3Title: '3. Chèn chữ, emoji & xuất ảnh',
+		onboardStep3Desc:
+			'Chèn chữ, emoji hoặc ảnh nền trong suốt, rồi xuất hình nền sắc nét cho điện thoại hoặc máy tính.',
+		onboardStart: 'Bắt đầu ngay',
+		onboardSkip: 'Bỏ qua',
+		onboardNext: 'Tiếp theo',
 
 		// Overlays tab
 		addText: 'Chèn chữ',

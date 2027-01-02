@@ -28,6 +28,7 @@ export class EditorCanvas extends LitElement {
 		drawerOpen: { type: Boolean },
 		drawerHeight: { type: Number },
 		focusLayerId: { type: String },
+		showCanvasHint: { type: Boolean },
 		_isDragOver: { state: true },
 		_cursor: { state: true },
 		_viewportShiftY: { state: true },
@@ -117,6 +118,49 @@ export class EditorCanvas extends LitElement {
 			font-weight: 600;
 			pointer-events: none;
 		}
+
+		.floating-pill {
+			position: absolute;
+			left: 50%;
+			transform: translateX(-50%);
+			display: inline-flex;
+			align-items: center;
+			gap: 0.5rem;
+			padding: 0.38rem 0.75rem;
+			border-radius: 999px;
+			background: rgba(9, 9, 11, 0.84);
+			color: #fafafa;
+			border: 1px solid rgba(255, 255, 255, 0.16);
+			font-size: 0.76rem;
+			font-weight: 500;
+			white-space: nowrap;
+			max-width: calc(100% - 1.5rem);
+			overflow: hidden;
+			text-overflow: ellipsis;
+			backdrop-filter: blur(8px);
+			z-index: 4;
+		}
+
+		.floating-pill.top {
+			top: 0.65rem;
+		}
+
+		.floating-pill.bottom {
+			bottom: 0.65rem;
+			cursor: pointer;
+		}
+
+		.pill-btn {
+			background: #fafafa;
+			color: #09090b;
+			border: none;
+			border-radius: 999px;
+			padding: 0.18rem 0.55rem;
+			font: inherit;
+			font-size: 0.72rem;
+			font-weight: 600;
+			cursor: pointer;
+		}
 	`;
 
 	constructor() {
@@ -126,6 +170,7 @@ export class EditorCanvas extends LitElement {
 		this.drawerOpen = false;
 		this.drawerHeight = 0;
 		this.focusLayerId = null;
+		this.showCanvasHint = false;
 		this._isDragOver = false;
 		this._cursor = 'grab';
 		this._viewportShiftY = 0;
@@ -134,7 +179,10 @@ export class EditorCanvas extends LitElement {
 		/** @type {Map<number, { clientX: number, clientY: number }>} */
 		this._activePointers = new Map();
 		this._pinchStart = null;
-		this._onStoreChange = () => this._scheduleRender();
+		this._onStoreChange = () => {
+			this.requestUpdate();
+			this._scheduleRender();
+		};
 		this._rafId = 0;
 	}
 
@@ -281,6 +329,24 @@ export class EditorCanvas extends LitElement {
 		return null;
 	}
 
+	_hitTestCalendarDay(x, y) {
+		const cal = this.store?.doc.layers.find((l) => l.type === 'calendar' && l.visible);
+		if (!cal) return null;
+		const bounds = this._layerBounds.get(cal.id);
+		if (!bounds?.dayCells?.length) return null;
+		for (const cell of bounds.dayCells) {
+			if (Math.abs(x - cell.cx) <= cell.halfW && Math.abs(y - cell.cy) <= cell.halfH) {
+				return cell.day;
+			}
+		}
+		return null;
+	}
+
+	_dismissCanvasHint() {
+		if (!this.showCanvasHint) return;
+		this.dispatchEvent(new CustomEvent('dismiss-canvas-hint', { bubbles: true, composed: true }));
+	}
+
 	_getPinchDistance() {
 		const pts = Array.from(this._activePointers.values());
 		if (pts.length < 2) return 0;
@@ -289,6 +355,7 @@ export class EditorCanvas extends LitElement {
 
 	_onPointerDown(event) {
 		if (!this.store) return;
+		this._dismissCanvasHint();
 		event.currentTarget.setPointerCapture(event.pointerId);
 		this._activePointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
 
@@ -303,6 +370,15 @@ export class EditorCanvas extends LitElement {
 		}
 
 		const pt = this._pointerToCanvasCoords(event);
+
+		// In Date Highlighter edit mode, clicking/tapping a day cell toggles its highlight
+		if (this.store.highlightEditMode) {
+			const day = this._hitTestCalendarDay(pt.x, pt.y);
+			if (day != null) {
+				this.store.toggleDateHighlight(day);
+			}
+			return;
+		}
 
 		// 1. Check corner resize handles of selected layer first
 		const handleHit = this._hitTestResizeHandle(pt.x, pt.y);
@@ -377,6 +453,10 @@ export class EditorCanvas extends LitElement {
 
 		// Hover cursor feedback when not dragging
 		if (!this._dragState) {
+			if (this.store.highlightEditMode) {
+				this._cursor = this._hitTestCalendarDay(pt.x, pt.y) != null ? 'pointer' : 'default';
+				return;
+			}
 			const handleHit = this._hitTestResizeHandle(pt.x, pt.y);
 			if (handleHit) {
 				this._cursor =
@@ -495,6 +575,7 @@ export class EditorCanvas extends LitElement {
 	}
 
 	render() {
+		const isHighlightMode = Boolean(this.store?.highlightEditMode);
 		return html`
 			<div
 				class="stage ${this._isDragOver ? 'drag-over' : ''}"
@@ -502,6 +583,18 @@ export class EditorCanvas extends LitElement {
 				@dragleave=${this._onDragLeave}
 				@drop=${this._onDrop}
 			>
+				${
+					isHighlightMode
+						? html`
+								<div class="floating-pill top" role="status">
+									<span>${t(this.lang, 'highlightBanner')}</span>
+									<button class="pill-btn" @click=${() => this.store.setHighlightEditMode(false)}>
+										${t(this.lang, 'highlightSave')}
+									</button>
+								</div>
+							`
+						: ''
+				}
 				<div class="stage-frame" style="transform: translateY(${this._viewportShiftY}px)">
 					<canvas
 						aria-label="Wallpaper preview canvas"
@@ -514,6 +607,20 @@ export class EditorCanvas extends LitElement {
 					></canvas>
 					${this._isDragOver ? html`<div class="drop-hint">${t(this.lang, 'dropHint')}</div>` : ''}
 				</div>
+				${
+					!isHighlightMode && this.showCanvasHint
+						? html`
+								<div
+									class="floating-pill bottom"
+									role="status"
+									style="cursor: pointer"
+									@click=${this._dismissCanvasHint}
+								>
+									<span>${t(this.lang, 'canvasHint')}</span>
+								</div>
+							`
+						: ''
+				}
 			</div>
 		`;
 	}
