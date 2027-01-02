@@ -205,7 +205,7 @@ export class PhotoEditorApp extends LitElement {
 		}
 
 		sl-drawer.mobile-sheet::part(overlay) {
-			background: rgba(0, 0, 0, 0.14);
+			background: transparent;
 		}
 
 		sl-drawer.mobile-sheet::part(panel) {
