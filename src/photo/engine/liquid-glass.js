@@ -95,14 +95,17 @@ export function renderLiquidGlassSlab(sourceCanvas, bounds, opts) {
 	const { canvasWidth, canvasHeight, rotation = 0, radius, blurPx = 10 } = opts;
 	const { width, height, cx, cy } = bounds;
 
-	// Work at a crisp capped resolution (max 360px longest edge) for <4ms interactive performance
+	// Work at a crisp capped resolution (max 480px longest edge) for <4ms interactive performance
 	const maxCardEdge = Math.max(width, height);
-	const workScale = Math.min(1, 360 / maxCardEdge);
+	const workScale = Math.min(1, 480 / maxCardEdge);
 	const w = Math.max(24, Math.round(width * workScale));
 	const h = Math.max(24, Math.round(height * workScale));
+	// Exact per-axis scale guarantees 1:1 pixel alignment between glass interior and underlying photo
+	const scaleX = w / width;
+	const scaleY = h / height;
 
 	// Extra margin around the card in source buffer so refraction can sample outside-edge pixels cleanly
-	const pad = Math.max(12, Math.round(Math.min(w, h) * 0.12));
+	const pad = Math.max(8, Math.round(Math.min(w, h) * 0.08));
 	const sw = w + pad * 2;
 	const sh = h + pad * 2;
 
@@ -119,12 +122,12 @@ export function renderLiquidGlassSlab(sourceCanvas, bounds, opts) {
 	const scaledBlur = Math.max(0, blurPx * workScale * (maxCardEdge / 900));
 	sctx.filter =
 		scaledBlur > 0.2
-			? `blur(${scaledBlur.toFixed(1)}px) saturate(1.38) brightness(1.04)`
-			: 'saturate(1.3) brightness(1.03)';
+			? `blur(${scaledBlur.toFixed(1)}px) saturate(1.32) brightness(1.03)`
+			: 'saturate(1.24) brightness(1.02)';
 
 	// Map canvas space -> local card-aligned scratch space centered at (sw/2, sh/2)
 	sctx.translate(sw / 2, sh / 2);
-	sctx.scale(workScale, workScale);
+	sctx.scale(scaleX, scaleY);
 	if (rotation) {
 		sctx.rotate((-rotation * Math.PI) / 180);
 	}
@@ -132,7 +135,7 @@ export function renderLiquidGlassSlab(sourceCanvas, bounds, opts) {
 	sctx.drawImage(sourceCanvas, 0, 0, canvasWidth, canvasHeight);
 	sctx.restore();
 
-	// 2. Per-pixel SDF bevel refraction + RGB chromatic dispersion + Fresnel specular rim
+	// 2. Per-pixel SDF bevel refraction + subtle RGB dispersion + Fresnel specular rim
 	const srcData = sctx.getImageData(0, 0, sw, sh).data;
 	const outImg = octx.createImageData(w, h);
 	const out = outImg.data;
@@ -140,10 +143,11 @@ export function renderLiquidGlassSlab(sourceCanvas, bounds, opts) {
 	const halfW = w / 2;
 	const halfH = h / 2;
 	const minDim = Math.min(w, h);
-	const r = Math.min(radius * workScale, halfW, halfH);
-	const bevelWidth = Math.max(8, minDim * 0.16);
-	const refractStrength = Math.max(6, minDim * 0.085);
-	const dispersion = Math.max(1.1, minDim * 0.011);
+	const r = Math.min(radius * Math.min(scaleX, scaleY), halfW, halfH);
+	// Tight macOS-style edge bevel so background stays aligned across the glass interior
+	const bevelWidth = Math.max(3, Math.min(14, minDim * 0.08));
+	const refractStrength = Math.max(1.2, Math.min(4.5, minDim * 0.025));
+	const dispersion = Math.max(0.4, Math.min(1.4, minDim * 0.005));
 
 	// Light direction from top-left (-0.707, -0.707)
 	const lx = -0.7071;
