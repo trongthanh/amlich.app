@@ -6,6 +6,7 @@ import {
 	FREQUENT_EMOJIS,
 	applyPaletteToCalendar,
 	createEmojiLayer,
+	createRandomBackdrop,
 	createTextLayer,
 	getPresetById,
 } from '../state/schema.js';
@@ -290,6 +291,23 @@ export class InspectorPanel extends LitElement {
 						<sl-icon slot="prefix" name="image"></sl-icon>
 						${photo.assetId ? this._t('replacePhoto') : this._t('choosePhoto')}
 					</sl-button>
+					${
+						!photo.assetId
+							? html`
+									<sl-button
+										size="small"
+										outline
+										@click=${() =>
+											this.store.update((draft) => {
+												draft.canvas.backdrop = createRandomBackdrop();
+											})}
+									>
+										<sl-icon slot="prefix" name="shuffle"></sl-icon>
+										${this._t('shuffleBackdrop')}
+									</sl-button>
+								`
+							: ''
+					}
 					${photo.fileName ? html`<span class="muted">${photo.fileName}</span>` : ''}
 				</div>
 

@@ -239,6 +239,65 @@ export function applyPaletteToCalendar(calLayer, palette) {
 	}
 }
 
+const ABSTRACT_BACKDROP_MOODS = [
+	{ baseH: 252, baseS: 44, orbs: [326, 218, 26, 268] }, // Twilight Violet
+	{ baseH: 18, baseS: 52, orbs: [350, 38, 282, 12] }, // Saigon Sunset
+	{ baseH: 206, baseS: 50, orbs: [182, 236, 162, 214] }, // Deep Ocean
+	{ baseH: 164, baseS: 46, orbs: [144, 192, 46, 172] }, // Jade Aurora
+	{ baseH: 282, baseS: 42, orbs: [316, 240, 348, 266] }, // Midnight Plum
+	{ baseH: 218, baseS: 38, orbs: [200, 262, 34, 224] }, // Nordic Mist
+	{ baseH: 350, baseS: 48, orbs: [16, 42, 328, 358] }, // Crimson Lacquer
+	{ baseH: 148, baseS: 40, orbs: [116, 182, 44, 156] }, // Forest Moss
+];
+
+function wrapHue(h) {
+	return ((Math.round(h) % 360) + 360) % 360;
+}
+
+/**
+ * Generate a unique, serializable abstract mesh gradient backdrop descriptor.
+ * Randomized per session so every user gets a fresh, harmonious default canvas.
+ */
+export function createRandomBackdrop(rng = Math.random) {
+	const mood = ABSTRACT_BACKDROP_MOODS[Math.floor(rng() * ABSTRACT_BACKDROP_MOODS.length)];
+	const hueJitter = (rng() - 0.5) * 28; // ±14° subtle personalization
+	const baseH = wrapHue(mood.baseH + hueJitter);
+	const baseS = mood.baseS;
+	const angle = Math.round(rng() * 360);
+
+	// 4 organic, widely spaced anchor regions with random jitter
+	const anchors = [
+		[0.18, 0.22],
+		[0.84, 0.24],
+		[0.24, 0.8],
+		[0.8, 0.76],
+	];
+
+	const orbs = mood.orbs.map((orbH, idx) => {
+		const [ax, ay] = anchors[idx % anchors.length];
+		const h = wrapHue(orbH + hueJitter + (rng() - 0.5) * 16);
+		const s = Math.round(56 + rng() * 22);
+		const l = Math.round(40 + rng() * 18);
+		return {
+			x: Number(Math.min(0.95, Math.max(0.05, ax + (rng() - 0.5) * 0.26)).toFixed(3)),
+			y: Number(Math.min(0.95, Math.max(0.05, ay + (rng() - 0.5) * 0.26)).toFixed(3)),
+			r: Number((0.48 + rng() * 0.34).toFixed(3)),
+			color: `hsl(${h} ${s}% ${l}%)`,
+			alpha: Number((0.38 + rng() * 0.24).toFixed(2)),
+		};
+	});
+
+	return {
+		angle,
+		baseStops: [
+			`hsl(${baseH} ${baseS}% 14%)`,
+			`hsl(${wrapHue(baseH + 18)} ${Math.max(24, baseS - 6)}% 10%)`,
+			`hsl(${wrapHue(baseH - 16)} ${baseS}% 16%)`,
+		],
+		orbs,
+	};
+}
+
 /**
  * Create a fresh PhotoDoc with Floating Clean as the default preset.
  * @param {Date} [now]
@@ -255,6 +314,7 @@ export function createDefaultDoc(now = new Date(), locale = 'vi') {
 			width: canvasPreset.width,
 			height: canvasPreset.height,
 			backgroundColor: '#09090b',
+			backdrop: createRandomBackdrop(),
 		},
 		photo: {
 			assetId: null,

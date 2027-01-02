@@ -3,20 +3,67 @@ import { renderCalendarLayer } from './calendar-renderer.js';
 import { renderOverlayLayer } from './layer-renderer.js';
 
 /**
+ * Render an atmospheric abstract mesh gradient backdrop (used before a photo is chosen).
+ */
+function renderAbstractBackdrop(ctx, width, height, backdrop, filterConfig) {
+	const angleRad = (((backdrop?.angle ?? 135) % 360) * Math.PI) / 180;
+	const cx = width / 2;
+	const cy = height / 2;
+	const halfDiag = Math.hypot(cx, cy);
+	const dx = Math.cos(angleRad) * halfDiag;
+	const dy = Math.sin(angleRad) * halfDiag;
+
+	ctx.save();
+	ctx.filter = buildCanvasFilterString(filterConfig);
+
+	const stops = backdrop?.baseStops || ['#1b1433', '#101424', '#221736'];
+	const baseGrad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+	baseGrad.addColorStop(0, stops[0]);
+	baseGrad.addColorStop(0.5, stops[1]);
+	baseGrad.addColorStop(1, stops[2]);
+	ctx.fillStyle = baseGrad;
+	ctx.fillRect(0, 0, width, height);
+
+	// Layered soft color orbs for a rich abstract aurora/mesh feel
+	const maxDim = Math.max(width, height);
+	const orbs = backdrop?.orbs || [];
+	for (const orb of orbs) {
+		const ox = orb.x * width;
+		const oy = orb.y * height;
+		const radius = orb.r * maxDim;
+		const rg = ctx.createRadialGradient(ox, oy, 0, ox, oy, radius);
+		rg.addColorStop(0, orb.color);
+		rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+		ctx.save();
+		ctx.globalAlpha = orb.alpha ?? 0.45;
+		ctx.globalCompositeOperation = 'screen';
+		ctx.fillStyle = rg;
+		ctx.fillRect(0, 0, width, height);
+		ctx.restore();
+	}
+
+	// Subtle diagonal silk sheen for depth
+	const sheen = ctx.createLinearGradient(0, 0, width, height);
+	sheen.addColorStop(0, 'rgba(255, 255, 255, 0.06)');
+	sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
+	sheen.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+	ctx.fillStyle = sheen;
+	ctx.fillRect(0, 0, width, height);
+
+	ctx.restore();
+	applyPhotoPostEffects(ctx, width, height, filterConfig);
+}
+
+/**
  * Draw the background photo with fitMode (cover/contain), pan, zoom, rotation, flip, and art filter.
  */
 function renderPhotoBackground(ctx, doc, image) {
-	const { width, height, backgroundColor } = doc.canvas;
+	const { width, height, backgroundColor, backdrop } = doc.canvas;
 	ctx.fillStyle = backgroundColor || '#09090b';
 	ctx.fillRect(0, 0, width, height);
 
 	if (!image) {
-		const grad = ctx.createLinearGradient(0, 0, width, height);
-		grad.addColorStop(0, '#18181b');
-		grad.addColorStop(0.55, '#09090b');
-		grad.addColorStop(1, '#27272a');
-		ctx.fillStyle = grad;
-		ctx.fillRect(0, 0, width, height);
+		renderAbstractBackdrop(ctx, width, height, backdrop, doc.photo.filter);
 		return;
 	}
 
