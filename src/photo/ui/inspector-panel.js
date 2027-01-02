@@ -696,6 +696,15 @@ export class InspectorPanel extends LitElement {
 					></sl-range>
 
 					<sl-range
+						label="${this._t('cardBlur')} (${Math.round(style.backdropBlur ?? 0)}px)"
+						min="0"
+						max="40"
+						step="1"
+						.value=${style.backdropBlur ?? 0}
+						@sl-input=${(e) => this._updateCalendar((c) => (c.config.style.backdropBlur = Number(e.target.value)), false)}
+					></sl-range>
+
+					<sl-range
 						label="${this._t('cornerRadius')} (${style.borderRadius ?? 0}px)"
 						min="0"
 						max="48"

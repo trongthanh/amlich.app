@@ -72,42 +72,183 @@ export function getCalendarBounds(layer, canvasWidth, canvasHeight) {
 	};
 }
 
-function renderCardBackdrop(ctx, bounds, layer) {
-	const { x, y, width, height } = bounds;
+let _blurScratch = null;
+
+function getBlurredBackdropCanvas(sourceCanvas, blurPx, isLiquidGlass) {
+	if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height || blurPx <= 0) return null;
+
+	// Blurred pixels are low-frequency — downsampling to max 720px keeps 60fps smooth & export crisp
+	const maxEdge = Math.max(sourceCanvas.width, sourceCanvas.height);
+	const workScale = Math.min(1, 720 / maxEdge);
+	const workW = Math.max(1, Math.round(sourceCanvas.width * workScale));
+	const workH = Math.max(1, Math.round(sourceCanvas.height * workScale));
+
+	if (!_blurScratch) {
+		_blurScratch =
+			typeof OffscreenCanvas !== 'undefined'
+				? new OffscreenCanvas(workW, workH)
+				: document.createElement('canvas');
+	}
+	if (_blurScratch.width !== workW || _blurScratch.height !== workH) {
+		_blurScratch.width = workW;
+		_blurScratch.height = workH;
+	}
+
+	const bctx = _blurScratch.getContext('2d');
+	if (!bctx) return null;
+
+	const scaledBlur = Math.max(0.5, blurPx * workScale * (maxEdge / 1080));
+	bctx.save();
+	bctx.clearRect(0, 0, workW, workH);
+	bctx.filter = isLiquidGlass
+		? `blur(${scaledBlur.toFixed(1)}px) saturate(1.55) brightness(1.07)`
+		: `blur(${scaledBlur.toFixed(1)}px)`;
+	// Slight 4% overscale prevents dark transparent edge bleeding when blurring
+	const padX = workW * 0.04;
+	const padY = workH * 0.04;
+	bctx.drawImage(sourceCanvas, -padX, -padY, workW + padX * 2, workH + padY * 2);
+	bctx.restore();
+	return _blurScratch;
+}
+
+function renderCardBackdrop(ctx, bounds, layer, canvasWidth, canvasHeight, blurredBackdrop) {
+	const { x, y, cx, cy, width, height } = bounds;
 	const { style } = layer.config;
 	const radius = style.borderRadius ?? 20;
+	const isGlass = style.variant === 'glass';
+	const hasSurface = (style.surfaceOpacity ?? 0) > 0;
+	const hasBlur = Boolean(blurredBackdrop);
 
-	if ((style.surfaceOpacity ?? 0) > 0) {
+	if (!hasSurface && !hasBlur && !isGlass) return;
+
+	// 1. Soft outer ambient elevation shadow for Liquid Glass
+	if (isGlass) {
+		ctx.save();
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+		ctx.shadowBlur = Math.max(18, width * 0.055);
+		ctx.shadowOffsetY = Math.max(6, width * 0.018);
+		ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+		drawRoundedRect(ctx, x, y, width, height, radius);
+		ctx.fill();
+		ctx.restore();
+	}
+
+	// 2. Real blurred backdrop clipped inside the calendar's rounded rect (rotation-safe)
+	if (hasBlur) {
+		ctx.save();
+		drawRoundedRect(ctx, x, y, width, height, radius);
+		ctx.clip();
+
+		if (layer.rotation) {
+			ctx.translate(cx, cy);
+			ctx.rotate((-layer.rotation * Math.PI) / 180);
+			ctx.translate(-cx, -cy);
+		}
+
+		// Subtle 1.035x convex refraction lens zoom for Liquid Glass
+		if (isGlass) {
+			const lensZoom = 1.035;
+			ctx.translate(cx, cy);
+			ctx.scale(lensZoom, lensZoom);
+			ctx.translate(-cx, -cy);
+		}
+
+		ctx.drawImage(blurredBackdrop, 0, 0, canvasWidth, canvasHeight);
+		ctx.restore();
+	}
+
+	// 3. Translucent tint wash
+	if (hasSurface) {
 		ctx.save();
 		ctx.globalAlpha = (layer.opacity ?? 1) * style.surfaceOpacity;
 		ctx.fillStyle = style.surfaceColor || '#18181b';
 		drawRoundedRect(ctx, x, y, width, height, radius);
 		ctx.fill();
 		ctx.restore();
+	}
 
-		if (style.borderColor && style.borderColor !== 'transparent') {
-			ctx.save();
-			ctx.strokeStyle = style.borderColor;
-			ctx.lineWidth = Math.max(1, width * 0.0022);
-			drawRoundedRect(ctx, x, y, width, height, radius);
+	// 4. iOS Liquid Glass optical layers: diagonal specular sheen, top meniscus glow, and prismatic rim
+	if (isGlass) {
+		ctx.save();
+		drawRoundedRect(ctx, x, y, width, height, radius);
+		ctx.clip();
+
+		// Diagonal refractive sheen (top-left bright → center clear → bottom-right soft bounce)
+		const sheen = ctx.createLinearGradient(x, y, x + width, y + height);
+		sheen.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+		sheen.addColorStop(0.32, 'rgba(255, 255, 255, 0.06)');
+		sheen.addColorStop(0.68, 'rgba(255, 255, 255, 0.02)');
+		sheen.addColorStop(1, 'rgba(255, 255, 255, 0.14)');
+		ctx.fillStyle = sheen;
+		ctx.fillRect(x, y, width, height);
+
+		// Top liquid meniscus highlight (soft luminous top lip)
+		const topLip = ctx.createLinearGradient(x, y, x, y + height * 0.22);
+		topLip.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+		topLip.addColorStop(1, 'rgba(255, 255, 255, 0)');
+		ctx.fillStyle = topLip;
+		ctx.fillRect(x, y, width, height * 0.22);
+
+		// Delicate bottom inner shadow for glass thickness
+		const bottomDepth = ctx.createLinearGradient(x, y + height * 0.84, x, y + height);
+		bottomDepth.addColorStop(0, 'rgba(0, 0, 0, 0)');
+		bottomDepth.addColorStop(1, 'rgba(0, 0, 0, 0.14)');
+		ctx.fillStyle = bottomDepth;
+		ctx.fillRect(x, y + height * 0.84, width, height * 0.16);
+		ctx.restore();
+
+		// Crisp outer hairline for definition on bright photos
+		ctx.save();
+		ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+		ctx.lineWidth = Math.max(1, width * 0.0022);
+		drawRoundedRect(ctx, x, y, width, height, radius);
+		ctx.stroke();
+
+		// Prismatic specular inner rim highlight (bright top-left → cool shimmer → warm bottom-right)
+		const rimInset = Math.max(1, width * 0.0018);
+		const rimGrad = ctx.createLinearGradient(x, y, x + width, y + height);
+		rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+		rimGrad.addColorStop(0.35, 'rgba(215, 238, 255, 0.24)');
+		rimGrad.addColorStop(0.7, 'rgba(255, 255, 255, 0.16)');
+		rimGrad.addColorStop(1, 'rgba(255, 244, 230, 0.52)');
+		ctx.strokeStyle = rimGrad;
+		ctx.lineWidth = Math.max(1.5, width * 0.003);
+		drawRoundedRect(
+			ctx,
+			x + rimInset,
+			y + rimInset,
+			width - rimInset * 2,
+			height - rimInset * 2,
+			Math.max(0, radius - rimInset)
+		);
+		ctx.stroke();
+		ctx.restore();
+		return;
+	}
+
+	// 5. Standard border treatment for non-glass card presets
+	if (hasSurface && style.borderColor && style.borderColor !== 'transparent') {
+		ctx.save();
+		ctx.strokeStyle = style.borderColor;
+		ctx.lineWidth = Math.max(1, width * 0.0022);
+		drawRoundedRect(ctx, x, y, width, height, radius);
+		ctx.stroke();
+
+		// Traditional Tết double inner border frame
+		if (style.variant === 'tet') {
+			const inset = Math.max(5, Math.min(width, height) * 0.018);
+			ctx.globalAlpha = 0.55;
+			drawRoundedRect(
+				ctx,
+				x + inset,
+				y + inset,
+				width - inset * 2,
+				height - inset * 2,
+				Math.max(0, radius - inset)
+			);
 			ctx.stroke();
-
-			// Traditional Tết double inner border frame
-			if (style.variant === 'tet') {
-				const inset = Math.max(5, Math.min(width, height) * 0.018);
-				ctx.globalAlpha = 0.55;
-				drawRoundedRect(
-					ctx,
-					x + inset,
-					y + inset,
-					width - inset * 2,
-					height - inset * 2,
-					Math.max(0, radius - inset)
-				);
-				ctx.stroke();
-			}
-			ctx.restore();
 		}
+		ctx.restore();
 	}
 }
 
@@ -315,6 +456,10 @@ export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight) {
 	const { cx, cy, width } = bounds;
 	const { style } = layer.config;
 
+	// Sample and blur the already-drawn canvas background before drawing the calendar
+	const blurPx = style.backdropBlur ?? 0;
+	const blurredBackdrop = blurPx > 0 ? getBlurredBackdropCanvas(ctx.canvas, blurPx, style.variant === 'glass') : null;
+
 	ctx.save();
 	ctx.globalAlpha = layer.opacity ?? 1;
 	if (layer.rotation) {
@@ -323,7 +468,7 @@ export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight) {
 		ctx.translate(-cx, -cy);
 	}
 
-	renderCardBackdrop(ctx, bounds, layer);
+	renderCardBackdrop(ctx, bounds, layer, canvasWidth, canvasHeight, blurredBackdrop);
 
 	if (style.textShadow) {
 		ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
