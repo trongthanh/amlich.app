@@ -79,57 +79,17 @@ export function getCalendarBounds(layer, canvasWidth, canvasHeight) {
 	};
 }
 
-let _blurScratch = null;
-
-function getBlurredBackdropCanvas(sourceCanvas, blurPx, isLiquidGlass) {
-	if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height || blurPx <= 0) return null;
-
-	// Blurred pixels are low-frequency — downsampling to max 720px keeps 60fps smooth & export crisp
-	const maxEdge = Math.max(sourceCanvas.width, sourceCanvas.height);
-	const workScale = Math.min(1, 720 / maxEdge);
-	const workW = Math.max(1, Math.round(sourceCanvas.width * workScale));
-	const workH = Math.max(1, Math.round(sourceCanvas.height * workScale));
-
-	if (!_blurScratch) {
-		_blurScratch =
-			typeof OffscreenCanvas !== 'undefined'
-				? new OffscreenCanvas(workW, workH)
-				: document.createElement('canvas');
-	}
-	if (_blurScratch.width !== workW || _blurScratch.height !== workH) {
-		_blurScratch.width = workW;
-		_blurScratch.height = workH;
-	}
-
-	const bctx = _blurScratch.getContext('2d');
-	if (!bctx) return null;
-
-	const scaledBlur = Math.max(0.5, blurPx * workScale * (maxEdge / 1080));
-	bctx.save();
-	bctx.clearRect(0, 0, workW, workH);
-	bctx.filter = isLiquidGlass
-		? `blur(${scaledBlur.toFixed(1)}px) saturate(1.55) brightness(1.07)`
-		: `blur(${scaledBlur.toFixed(1)}px)`;
-	// Slight 4% overscale prevents dark transparent edge bleeding when blurring
-	const padX = workW * 0.04;
-	const padY = workH * 0.04;
-	bctx.drawImage(sourceCanvas, -padX, -padY, workW + padX * 2, workH + padY * 2);
-	bctx.restore();
-	return _blurScratch;
-}
-
-function renderCardBackdrop(ctx, bounds, layer, canvasWidth, canvasHeight, blurredBackdrop, liquidGlassSlab) {
-	const { x, y, cx, cy, width, height } = bounds;
+function renderCardBackdrop(ctx, bounds, layer, liquidGlassSlab) {
+	const { x, y, width, height } = bounds;
 	const { style } = layer.config;
 	const radius = computeEffectiveRadius(style.borderRadius ?? 20, width, height);
-	const isGlass = style.variant === 'glass';
+	const hasGlass = Boolean(liquidGlassSlab);
 	const hasSurface = (style.surfaceOpacity ?? 0) > 0;
-	const hasBlur = Boolean(blurredBackdrop);
 
-	if (!hasSurface && !hasBlur && !isGlass) return;
+	if (!hasSurface && !hasGlass) return;
 
-	// 1. Soft outer ambient elevation shadow for Liquid Glass
-	if (isGlass) {
+	// 1. Soft outer ambient elevation shadow when Liquid Glass is active
+	if (hasGlass) {
 		ctx.save();
 		ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
 		ctx.shadowBlur = Math.max(16, width * 0.048);
@@ -138,28 +98,12 @@ function renderCardBackdrop(ctx, bounds, layer, canvasWidth, canvasHeight, blurr
 		drawRoundedRect(ctx, x, y, width, height, radius);
 		ctx.fill();
 		ctx.restore();
-	}
 
-	// 2. Draw physics-based SDF Liquid Glass refracted slab (with bevel bending, dispersion, and Fresnel specular)
-	if (isGlass && liquidGlassSlab) {
+		// 2. Physics-based SDF Liquid Glass refracted slab (bevel bending, RGB dispersion, Fresnel specular)
 		ctx.save();
 		drawRoundedRect(ctx, x, y, width, height, radius);
 		ctx.clip();
 		ctx.drawImage(liquidGlassSlab, x, y, width, height);
-		ctx.restore();
-	} else if (hasBlur) {
-		// Standard frosted backdrop blur for non-glass presets
-		ctx.save();
-		drawRoundedRect(ctx, x, y, width, height, radius);
-		ctx.clip();
-
-		if (layer.rotation) {
-			ctx.translate(cx, cy);
-			ctx.rotate((-layer.rotation * Math.PI) / 180);
-			ctx.translate(-cx, -cy);
-		}
-
-		ctx.drawImage(blurredBackdrop, 0, 0, canvasWidth, canvasHeight);
 		ctx.restore();
 	}
 
@@ -173,8 +117,8 @@ function renderCardBackdrop(ctx, bounds, layer, canvasWidth, canvasHeight, blurr
 		ctx.restore();
 	}
 
-	// 4. Crisp outer hairline + subtle specular rim for Liquid Glass
-	if (isGlass) {
+	// 4. Crisp outer hairline + specular rim for Liquid Glass (unless Traditional Tết draws its own ornamental frame)
+	if (hasGlass && style.variant !== 'tet') {
 		ctx.save();
 		ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
 		ctx.lineWidth = Math.max(1, width * 0.002);
@@ -202,7 +146,7 @@ function renderCardBackdrop(ctx, bounds, layer, canvasWidth, canvasHeight, blurr
 		return;
 	}
 
-	// 5. Standard border treatment for non-glass card presets
+	// 5. Standard border treatment for non-glass card presets (and Traditional Tết double frame)
 	if (hasSurface && style.borderColor && style.borderColor !== 'transparent') {
 		ctx.save();
 		ctx.strokeStyle = style.borderColor;
@@ -210,7 +154,6 @@ function renderCardBackdrop(ctx, bounds, layer, canvasWidth, canvasHeight, blurr
 		drawRoundedRect(ctx, x, y, width, height, radius);
 		ctx.stroke();
 
-		// Traditional Tết double inner border frame
 		if (style.variant === 'tet') {
 			const inset = Math.max(5, Math.min(width, height) * 0.018);
 			ctx.globalAlpha = 0.55;
@@ -432,11 +375,11 @@ export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight) {
 	const { cx, cy, width, height } = bounds;
 	const { style } = layer.config;
 
-	// Sample the already-drawn canvas background before rotating/drawing the calendar
+	// Always use SDF Liquid Glass whenever Background Blur (Độ mờ nền lịch) > 0 or Kính mờ preset is active
 	const blurPx = style.backdropBlur ?? 0;
-	const isGlass = style.variant === 'glass';
+	const useLiquidGlass = blurPx > 0 || style.variant === 'glass';
 	const effectiveRadius = computeEffectiveRadius(style.borderRadius ?? 20, width, height);
-	const liquidGlassSlab = isGlass
+	const liquidGlassSlab = useLiquidGlass
 		? renderLiquidGlassSlab(ctx.canvas, bounds, {
 				canvasWidth,
 				canvasHeight,
@@ -445,7 +388,6 @@ export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight) {
 				blurPx,
 			})
 		: null;
-	const blurredBackdrop = !isGlass && blurPx > 0 ? getBlurredBackdropCanvas(ctx.canvas, blurPx, false) : null;
 
 	ctx.save();
 	ctx.globalAlpha = layer.opacity ?? 1;
@@ -455,7 +397,7 @@ export function renderCalendarLayer(ctx, layer, canvasWidth, canvasHeight) {
 		ctx.translate(-cx, -cy);
 	}
 
-	renderCardBackdrop(ctx, bounds, layer, canvasWidth, canvasHeight, blurredBackdrop, liquidGlassSlab);
+	renderCardBackdrop(ctx, bounds, layer, liquidGlassSlab);
 
 	if (style.textShadow) {
 		ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
