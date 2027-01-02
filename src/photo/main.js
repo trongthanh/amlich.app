@@ -7,13 +7,17 @@ const app = document.querySelector('photo-editor-app');
 window.addEventListener('keydown', (event) => {
 	if (!app?.store) return;
 
-	const target = event.target;
-	const isTyping =
-		target instanceof HTMLInputElement ||
-		target instanceof HTMLTextAreaElement ||
-		target instanceof HTMLSelectElement ||
-		target?.tagName?.startsWith('SL-') ||
-		target?.isContentEditable;
+	// Use composedPath() so inputs/textareas inside nested Shadow DOMs (e.g. <sl-textarea>) are detected accurately
+	const isTyping = event
+		.composedPath()
+		.some(
+			(node) =>
+				node instanceof HTMLInputElement ||
+				node instanceof HTMLTextAreaElement ||
+				node instanceof HTMLSelectElement ||
+				node?.tagName?.startsWith('SL-') ||
+				node?.isContentEditable
+		);
 	if (isTyping) return;
 
 	const mod = event.metaKey || event.ctrlKey;

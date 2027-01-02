@@ -182,7 +182,7 @@ const STRINGS = {
 		sunStart: 'Đầu tuần CN',
 		calendarLayout: 'Bố cục lịch',
 		layoutGrid: 'Lưới tháng',
-		layoutHorizontal: 'Dải ngang (1 hàng)',
+		layoutHorizontal: 'Dải ngang',
 		stylePreset: 'Mẫu lịch',
 		blendWithPhoto: 'Hòa màu theo ảnh nền',
 		typographyAndStyle: 'Kiểu chữ & màu sắc',
@@ -193,7 +193,7 @@ const STRINGS = {
 		cornerRadius: 'Bo góc',
 		textColor: 'Màu chữ',
 		lunarColor: 'Màu âm lịch',
-		accentColor: 'Màu nhấn (CN / Mùng 1)',
+		accentColor: 'Màu nhấn',
 		surfaceColor: 'Màu nền',
 
 		// Overlays tab
