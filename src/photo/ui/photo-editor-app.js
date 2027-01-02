@@ -33,6 +33,8 @@ export class PhotoEditorApp extends LitElement {
 	static properties = {
 		_statusMessage: { state: true },
 		_mobileTab: { state: true },
+		_mobileDrawerOpen: { state: true },
+		_mobileDrawerHeight: { state: true },
 		_lang: { state: true },
 		_theme: { state: true },
 	};
@@ -202,6 +204,10 @@ export class PhotoEditorApp extends LitElement {
 			color: var(--app-text);
 		}
 
+		sl-drawer.mobile-sheet::part(overlay) {
+			background: rgba(0, 0, 0, 0.14);
+		}
+
 		sl-drawer.mobile-sheet::part(panel) {
 			background: var(--app-surface);
 			border-top: 1px solid var(--app-border);
@@ -323,6 +329,8 @@ export class PhotoEditorApp extends LitElement {
 		this.store = new PhotoStore(initialDoc);
 		this._statusMessage = '';
 		this._mobileTab = 'photo';
+		this._mobileDrawerOpen = false;
+		this._mobileDrawerHeight = 0;
 		this._onStoreChange = () => this.requestUpdate();
 		this.store.addEventListener('change', this._onStoreChange);
 	}
@@ -423,7 +431,43 @@ export class PhotoEditorApp extends LitElement {
 
 	_openMobileSheet(tabId) {
 		this._mobileTab = tabId;
-		this.renderRoot.querySelector('#mobile-drawer')?.show();
+		this._mobileDrawerOpen = true;
+		const drawer = this.renderRoot.querySelector('#mobile-drawer');
+		drawer?.show();
+		this._measureDrawerHeight();
+	}
+
+	_selectMobileTab(tabId) {
+		this._mobileTab = tabId;
+		requestAnimationFrame(() => this._measureDrawerHeight());
+	}
+
+	_measureDrawerHeight() {
+		const drawer = this.renderRoot.querySelector('#mobile-drawer');
+		const panel = drawer?.shadowRoot?.querySelector('[part="panel"]');
+		const rect = panel?.getBoundingClientRect();
+		if (rect && rect.height > 40) {
+			this._mobileDrawerHeight = Math.round(rect.height);
+		} else if (this._mobileDrawerOpen && typeof window !== 'undefined') {
+			this._mobileDrawerHeight = Math.round(window.innerHeight * 0.56);
+		}
+	}
+
+	_getMobileFocusLayerId() {
+		if (!this._mobileDrawerOpen || !this.store) return null;
+		const layers = this.store.doc.layers;
+		if (this._mobileTab === 'calendar') {
+			return layers.find((l) => l.type === 'calendar' && l.visible)?.id ?? null;
+		}
+		if (this._mobileTab === 'overlays') {
+			const selected = layers.find((l) => l.id === this.store.selectedLayerId && l.visible);
+			if (selected) return selected.id;
+			for (let i = layers.length - 1; i >= 0; i--) {
+				if (layers[i].visible && layers[i].type !== 'calendar') return layers[i].id;
+			}
+			return null;
+		}
+		return null;
 	}
 
 	_handleFontLoaded() {
@@ -520,7 +564,13 @@ export class PhotoEditorApp extends LitElement {
 				@export-requested=${(e) => this._handleExport(e.detail)}
 				@font-loaded=${this._handleFontLoaded}
 			>
-				<editor-canvas .store=${this.store} .lang=${this._lang}></editor-canvas>
+				<editor-canvas
+					.store=${this.store}
+					.lang=${this._lang}
+					.drawerOpen=${this._mobileDrawerOpen}
+					.drawerHeight=${this._mobileDrawerHeight}
+					.focusLayerId=${this._getMobileFocusLayerId()}
+				></editor-canvas>
 				<inspector-panel class="desktop-inspector" .store=${this.store} .lang=${this._lang}></inspector-panel>
 			</div>
 
@@ -539,6 +589,20 @@ export class PhotoEditorApp extends LitElement {
 				id="mobile-drawer"
 				class="mobile-sheet"
 				placement="bottom"
+				@sl-show=${(e) => {
+					if (e.target !== e.currentTarget) return;
+					this._mobileDrawerOpen = true;
+					requestAnimationFrame(() => this._measureDrawerHeight());
+				}}
+				@sl-after-show=${(e) => {
+					if (e.target !== e.currentTarget) return;
+					this._measureDrawerHeight();
+				}}
+				@sl-hide=${(e) => {
+					if (e.target !== e.currentTarget) return;
+					this._mobileDrawerOpen = false;
+					this._mobileDrawerHeight = 0;
+				}}
 				@photo-file-selected=${(e) => {
 					this._loadPhotoFile(e.detail.file);
 					this.renderRoot.querySelector('#mobile-drawer')?.hide();
@@ -556,7 +620,7 @@ export class PhotoEditorApp extends LitElement {
 								class="drawer-switch-btn ${this._mobileTab === tab.id ? 'active' : ''}"
 								role="tab"
 								aria-selected=${String(this._mobileTab === tab.id)}
-								@click=${() => (this._mobileTab = tab.id)}
+								@click=${() => this._selectMobileTab(tab.id)}
 							>
 								<sl-icon name=${tab.icon}></sl-icon>
 								<span>${this._t(tab.labelKey)}</span>

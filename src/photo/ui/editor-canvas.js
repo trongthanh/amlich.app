@@ -11,12 +11,26 @@ export const ELEMENT_NAME = 'editor-canvas';
  * - Two-finger pinch (mobile) or mouse wheel (desktop) to zoom photo.
  * - Drag-and-drop image file directly onto the stage.
  */
+/**
+ * Compute vertical CSS shift (<= 0) needed to reveal an occluded overlay above a bottom drawer.
+ */
+export function computeViewportShiftY({ layerTopScreen, layerBottomScreen, visibleTop, visibleBottom }) {
+	if (layerBottomScreen <= visibleBottom) return 0;
+	const neededShift = visibleBottom - layerBottomScreen; // negative (shift up)
+	const maxUpwardShift = visibleTop - layerTopScreen; // keep layer top visible if taller than viewport gap
+	return Math.min(0, Math.max(neededShift, maxUpwardShift));
+}
+
 export class EditorCanvas extends LitElement {
 	static properties = {
 		store: { attribute: false },
 		lang: { type: String },
+		drawerOpen: { type: Boolean },
+		drawerHeight: { type: Number },
+		focusLayerId: { type: String },
 		_isDragOver: { state: true },
 		_cursor: { state: true },
+		_viewportShiftY: { state: true },
 	};
 
 	static styles = css`
@@ -59,6 +73,8 @@ export class EditorCanvas extends LitElement {
 			box-shadow: var(--app-canvas-shadow, 0 18px 44px rgba(0, 0, 0, 0.45));
 			overflow: hidden;
 			outline: 1px solid var(--app-border);
+			transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+			will-change: transform;
 		}
 
 		.stage.drag-over .stage-frame {
@@ -107,8 +123,12 @@ export class EditorCanvas extends LitElement {
 		super();
 		this.store = null;
 		this.lang = 'vi';
+		this.drawerOpen = false;
+		this.drawerHeight = 0;
+		this.focusLayerId = null;
 		this._isDragOver = false;
 		this._cursor = 'grab';
+		this._viewportShiftY = 0;
 		this._layerBounds = new Map();
 		this._dragState = null;
 		/** @type {Map<number, { clientX: number, clientY: number }>} */
@@ -126,6 +146,9 @@ export class EditorCanvas extends LitElement {
 				this.store.addEventListener('change', this._onStoreChange);
 				this._scheduleRender();
 			}
+		}
+		if (changed.has('drawerOpen') || changed.has('drawerHeight') || changed.has('focusLayerId')) {
+			this._updateViewportShift();
 		}
 	}
 
@@ -170,6 +193,49 @@ export class EditorCanvas extends LitElement {
 			selectedLayerId: this.store.selectedLayerId,
 		});
 		ctx.restore();
+
+		this._updateViewportShift();
+	}
+
+	_updateViewportShift() {
+		if (!this.drawerOpen || !this.drawerHeight || !this.focusLayerId || !this.store) {
+			if (this._viewportShiftY !== 0) this._viewportShiftY = 0;
+			return;
+		}
+
+		const bounds = this._layerBounds.get(this.focusLayerId);
+		const stage = this.renderRoot.querySelector('.stage');
+		const canvas = this.renderRoot.querySelector('canvas');
+		if (!bounds || !stage || !canvas) {
+			if (this._viewportShiftY !== 0) this._viewportShiftY = 0;
+			return;
+		}
+
+		const stageRect = stage.getBoundingClientRect();
+		const canvasHeight = canvas.offsetHeight;
+		if (!canvasHeight) return;
+
+		// .stage never transforms and canvas.offsetHeight is layout height (immune to CSS translateY transitions)
+		const unshiftedCanvasTop = stageRect.top + (stageRect.height - canvasHeight) / 2;
+		const scaleY = canvasHeight / this.store.doc.canvas.height;
+		const layerTopScreen = unshiftedCanvasTop + bounds.y * scaleY;
+		const layerBottomScreen = unshiftedCanvasTop + (bounds.y + bounds.height) * scaleY;
+
+		const visibleTop = stageRect.top + 8;
+		const visibleBottom = window.innerHeight - this.drawerHeight - 12;
+
+		const nextShift = Math.round(
+			computeViewportShiftY({
+				layerTopScreen,
+				layerBottomScreen,
+				visibleTop,
+				visibleBottom,
+			})
+		);
+
+		if (nextShift !== this._viewportShiftY) {
+			this._viewportShiftY = nextShift;
+		}
 	}
 
 	_pointerToCanvasCoords(event) {
@@ -436,7 +502,7 @@ export class EditorCanvas extends LitElement {
 				@dragleave=${this._onDragLeave}
 				@drop=${this._onDrop}
 			>
-				<div class="stage-frame">
+				<div class="stage-frame" style="transform: translateY(${this._viewportShiftY}px)">
 					<canvas
 						aria-label="Wallpaper preview canvas"
 						style="cursor: ${this._cursor}"
