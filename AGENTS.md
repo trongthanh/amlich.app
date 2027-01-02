@@ -53,9 +53,8 @@ Vite root is `src/`, static assets live in `public/`, and builds output to `dist
 
 ### Styling
 
-- **Tailwind CSS v4** via `@tailwindcss/vite` (CSS-first config; no `tailwind.config.js` or `postcss.config.js`)
-- **Main page:** `src/css/base.css` (wrapped in `@layer base` with `@reference './index.css'`) + `src/css/index.css` (`tailwindcss/theme.css` + `tailwindcss/utilities.css` without preflight, class-based dark mode via `@custom-variant dark`)
-- **Wallpaper maker:** `src/wallpaper-maker/styles.css` (Tailwind v4 without preflight) + Shoelace component themes (`light.css`/`dark.css` copied to `public/css/shoelace/`)
+- **Main page:** Vanilla CSS — `src/css/base.css` (wrapped in `@layer base`, using `color-scheme` and `light-dark()`) + `src/css/index.css`
+- **Wallpaper maker:** Tailwind CSS v4 via `@tailwindcss/vite` (`src/wallpaper-maker/styles.css`, without preflight) + Shoelace component themes (`light.css`/`dark.css` copied to `public/css/shoelace/`)
 - **Custom elements:** Scoped styles within shadow DOM (CSS-in-JS via tagged templates)
 
 ### Key Patterns
@@ -63,7 +62,7 @@ Vite root is `src/`, static assets live in `public/`, and builds output to `dist
 - Shoelace icon assets and themes are copied from `node_modules` to `public/` via `rollup-plugin-copy` at build time
 - HTML/CSS template literals are minified with `rollup-plugin-minify-template-literals` v2 (`minifyTemplateLiterals({ exclude: /node_modules/ })`)
 - PWA support via `vite-plugin-pwa` v2 with `registerType: 'autoUpdate'` and `navigateFallbackDenylist` for `.txt`/`.json`/`.xml`
-- Theme toggle cycles `auto` → `light` → `dark`, toggling `.dark`/`.light` on `<html>` and propagating `theme` attribute to `<lunar-cal>`
+- Theme toggle cycles `auto` → `light` → `dark`, updating `<meta name="color-scheme">` (`light dark` / `light` / `dark`) and propagating `theme` attribute to `<lunar-cal>`
 - `plain-tag` is used in `lunar-cal.js` as a no-op tagged template for editor syntax highlighting (`html`` ` and `css`` ` tags); Lit components use Lit's own tagged templates
 
 ### URL Handling & Deep Linking

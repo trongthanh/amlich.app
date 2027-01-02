@@ -13,6 +13,15 @@
 		<link rel="icon" href="/app-icon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/app-icon.png" />
 		<meta name="theme-color" content="#212121" />
+		<meta name="color-scheme" content="light dark" />
+		<script>
+			try {
+				const saved = localStorage.getItem('color-scheme');
+				if (saved === 'light' || saved === 'dark') {
+					document.querySelector('meta[name="color-scheme"]').content = saved;
+				}
+			} catch {}
+		</script>
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -23,18 +32,14 @@
 			import { convertLunar2Solar } from './lib/amlich.js';
 			window.convertLunar2Solar = convertLunar2Solar;
 		</script>
-</head>
+	</head>
 
 	<body>
-		<button
-			id="theme-toggle"
-			title="Chuyển đổi giao diện sáng/tối"
-			class="fixed top-3 left-0 right-0 mx-auto z-50 flex items-center justify-center gap-1.5 rounded-full border border-gray-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-200 shadow-sm hover:bg-gray-50 dark:hover:bg-neutral-700 transition-colors cursor-pointer w-fit"
-		>
+		<button id="theme-toggle" class="theme-toggle" title="Chuyển đổi giao diện sáng/tối">
 			<span id="theme-icon" aria-hidden="true"></span>
 			<span id="theme-label"></span>
 		</button>
-		<main class="container mx-auto pt-10">
+		<main class="calendar-main">
 			<lunar-cal details-visible id="calendar" theme="auto">
 				<h1>Âm Lịch Việt Nam</h1>
 				<datalist slot="public-holidays">
@@ -47,32 +52,32 @@
 				</datalist>
 			</lunar-cal>
 		</main>
-		<hr class="mx-auto max-w-3xl border-gray-200 dark:border-neutral-700" />
-		<section class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-4 text-sm text-gray-700 dark:text-gray-300">
-			<h2 class="font-semibold text-2xl mb-2">Dành cho terminal &amp; AI agent</h2>
-			<p class="mb-3">
+		<hr class="section-divider" />
+		<section class="cli-section">
+			<h2>Dành cho terminal &amp; AI agent</h2>
+			<p>
 				<strong>Cập nhật 04-2026</strong>: Mình đã thêm tính năng trả về thông tin ngày Âm dưới định dạng
 				markdown tiết kiệm token dành cho AI agents và ANSI color dành cho terminal.
 			</p>
-			<p class="mb-3">
+			<p>
 				Truy cập <a href="https://amlich.app">amlich.app</a> trực tiếp qua <code>curl</code>,
 				<code>wget</code> hoặc AI agent — không cần trình duyệt:
 			</p>
-			<pre
-				class="bg-gray-100 dark:bg-neutral-800 rounded-md px-4 py-3 overflow-x-auto leading-relaxed"
-			><code>curl -L amlich.app               <span class="text-gray-400"># hôm nay / today</span>
-curl -L amlich.app/2025-06-15    <span class="text-gray-400"># dương lịch / solar date</span>
-curl -L amlich.app/L2025-05-20   <span class="text-gray-400"># âm lịch / lunar date</span></code></pre>
-			<p class="mt-3">
+			<pre><code>curl -L amlich.app               <span class="code-comment"># hôm nay / today</span>
+curl -L amlich.app/2025-06-15    <span class="code-comment"># dương lịch / solar date</span>
+curl -L amlich.app/L2025-05-20   <span class="code-comment"># âm lịch / lunar date</span></code></pre>
+			<p>
 				AI agents (Claude, GPT, v.v.) tự động nhận kết quả dạng Markdown. Xem thêm tại
 				<a href="/llms.txt"><code>/llms.txt</code></a
 				>.
 			</p>
 		</section>
-		<footer class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 text-center text-sm text-gray-600 dark:text-gray-400">
+		<footer class="site-footer">
 			<p>
 				Một phiên bản hiện đại của
-				<a href="https://www.informatik.uni-leipzig.de/~duc/amlich/" rel="noopener noreferrer"
+				<a
+					href="https://web.archive.org/web/20241116025935/https://www.informatik.uni-leipzig.de/~duc/amlich/"
+					rel="noopener noreferrer"
 					>website Âm Lịch</a
 				>
 				bởi Hồ Ngọc Đức.<br />
@@ -86,23 +91,23 @@ curl -L amlich.app/L2025-05-20   <span class="text-gray-400"># âm lịch / luna
 			const THEME_KEY = 'color-scheme';
 			const themes = ['auto', 'light', 'dark'];
 			const themeConfig = {
-				auto:  { icon: '🌗', label: 'Auto' },
+				auto: { icon: '🌗', label: 'Auto' },
 				light: { icon: '☀️', label: 'Sáng' },
-				dark:  { icon: '🌙', label: 'Tối' },
+				dark: { icon: '🌙', label: 'Tối' },
 			};
+			const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+
+			function readTheme() {
+				try {
+					const stored = localStorage.getItem(THEME_KEY);
+					return themes.includes(stored) ? stored : 'auto';
+				} catch {
+					return 'auto';
+				}
+			}
 
 			function applyTheme(pref) {
-				const html = document.documentElement;
-				const isDarkSystem = window.matchMedia('(prefers-color-scheme: dark)').matches;
-				html.classList.remove('dark', 'light');
-				if (pref === 'dark') {
-					html.classList.add('dark');
-				} else if (pref === 'light') {
-					html.classList.add('light');
-				} else {
-					// auto: follow system
-					if (isDarkSystem) html.classList.add('dark');
-				}
+				colorSchemeMeta.content = pref === 'auto' ? 'light dark' : pref;
 				// propagate theme to the web component via attribute
 				const cal = document.getElementById('calendar');
 				if (cal) cal.setAttribute('theme', pref);
@@ -111,19 +116,28 @@ curl -L amlich.app/L2025-05-20   <span class="text-gray-400"># âm lịch / luna
 				document.getElementById('theme-label').textContent = cfg.label;
 			}
 
-			let currentTheme = localStorage.getItem(THEME_KEY) || 'auto';
+			let currentTheme = readTheme();
 			applyTheme(currentTheme);
 
 			document.getElementById('theme-toggle').addEventListener('click', () => {
 				const idx = themes.indexOf(currentTheme);
 				currentTheme = themes[(idx + 1) % themes.length];
-				localStorage.setItem(THEME_KEY, currentTheme);
+				try {
+					if (currentTheme === 'auto') {
+						localStorage.removeItem(THEME_KEY);
+					} else {
+						localStorage.setItem(THEME_KEY, currentTheme);
+					}
+				} catch {}
 				applyTheme(currentTheme);
 			});
 
-			// Update auto mode when system preference changes
-			window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-				if (currentTheme === 'auto') applyTheme('auto');
+			// Stay in sync when theme changes in another tab
+			window.addEventListener('storage', (e) => {
+				if (e.key === THEME_KEY) {
+					currentTheme = readTheme();
+					applyTheme(currentTheme);
+				}
 			});
 		</script>
 		<script>

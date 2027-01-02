@@ -1,10 +1,118 @@
-@import 'tailwindcss/theme.css' layer(theme);
-@import 'tailwindcss/utilities.css' layer(utilities);
+:root {
+	--content-max-width: 48rem;
+	--content-padding-inline: 1rem;
 
-@custom-variant dark (&:where(.dark, .dark *));
+	--color-text-secondary: light-dark(#374151, #d1d5db);
+	--color-text-footer: light-dark(#4b5563, #9ca3af);
+	--color-text-muted: #9ca3af;
+	--color-border: light-dark(#e5e7eb, #404040);
+	--color-code-bg: light-dark(#f3f4f6, #262626);
 
-@theme {
-	--font-sans:
-		Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', 'Liberation Sans', Arial,
-		sans-serif;
+	--color-toggle-bg: light-dark(#ffffff, #262626);
+	--color-toggle-bg-hover: light-dark(#f9fafb, #404040);
+	--color-toggle-border: light-dark(#d1d5db, #525252);
+	--color-toggle-text: light-dark(#374151, #e5e7eb);
+}
+
+@media (min-width: 40rem) {
+	:root {
+		--content-padding-inline: 1.5rem;
+	}
+}
+
+@media (min-width: 64rem) {
+	:root {
+		--content-padding-inline: 2rem;
+	}
+}
+
+.theme-toggle {
+	position: fixed;
+	inset-block-start: 0.75rem;
+	inset-inline: 0;
+	margin-inline: auto;
+	z-index: 50;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.375rem;
+	width: fit-content;
+	padding: 0.375rem 0.75rem;
+	border: 1px solid var(--color-toggle-border);
+	border-radius: 9999px;
+	background-color: var(--color-toggle-bg);
+	color: var(--color-toggle-text);
+	font-size: 0.75rem;
+	line-height: 1rem;
+	font-weight: 500;
+	box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+	cursor: pointer;
+	transition:
+		background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+		border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+		color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+	&:hover {
+		background-color: var(--color-toggle-bg-hover);
+	}
+}
+
+.calendar-main {
+	width: 100%;
+	margin-inline: auto;
+	padding-block-start: 2.5rem;
+}
+
+.section-divider {
+	max-width: var(--content-max-width);
+	margin: 0.5rem auto;
+	border: 0;
+	border-block-start: 1px solid var(--color-border);
+}
+
+.cli-section {
+	max-width: var(--content-max-width);
+	margin-inline: auto;
+	padding: 1rem var(--content-padding-inline);
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+	color: var(--color-text-secondary);
+
+	h2 {
+		font-weight: 600;
+		font-size: 1.5rem;
+		line-height: 2rem;
+		margin-block: 0 0.5rem;
+	}
+
+	p {
+		margin-block: 0 0.75rem;
+
+		&:last-child {
+			margin-block: 0.75rem 0;
+		}
+	}
+
+	pre {
+		margin: 0;
+		padding: 0.75rem 1rem;
+		border-radius: 0.375rem;
+		background-color: var(--color-code-bg);
+		overflow-x: auto;
+		line-height: 1.625;
+	}
+
+	.code-comment {
+		color: var(--color-text-muted);
+	}
+}
+
+.site-footer {
+	max-width: var(--content-max-width);
+	margin-inline: auto;
+	padding-inline: var(--content-padding-inline);
+	text-align: center;
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+	color: var(--color-text-footer);
 }
