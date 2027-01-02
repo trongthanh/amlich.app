@@ -3,26 +3,26 @@ import {
 	ART_FILTER_PRESETS,
 	CALENDAR_STYLE_PRESETS,
 	CANVAS_PRESETS,
-	QUICK_EMOJIS,
-	VECTOR_ICONS,
+	FREQUENT_EMOJIS,
+	applyPaletteToCalendar,
 	createEmojiLayer,
-	createIconLayer,
 	createTextLayer,
 	getPresetById,
 } from '../state/schema.js';
 import { VIETNAMESE_FONTS, ensureFontLoaded, getFontByFamily, getFontById } from '../engine/font-loader.js';
+import { t } from '../i18n.js';
 
 export const ELEMENT_NAME = 'inspector-panel';
 
-const COLOR_SWATCHES = '#ffffff; #0f172a; #f87171; #facc15; #38bdf8; #34d399; #fef3c7; #7f1d1d; #000000';
+const COLOR_SWATCHES = '#fafafa; #18181b; #f87171; #facc15; #a1a1aa; #34d399; #fef3c7; #7f1d1d; #000000';
 
 /**
- * Shoelace-powered inspector panel for Photo, Calendar, Overlays, and Export controls.
- * Works both as a desktop sidebar (with <sl-tab-group>) and inside a mobile <sl-drawer> (with hide-tabs).
+ * Shoelace-powered neutral shadcn-style inspector panel for Photo, Calendar, Overlays, and Export.
  */
 export class InspectorPanel extends LitElement {
 	static properties = {
 		store: { attribute: false },
+		lang: { type: String },
 		activeTab: { type: String, attribute: 'active-tab' },
 		hideTabs: { type: Boolean, attribute: 'hide-tabs' },
 		_exportFormat: { state: true },
@@ -35,17 +35,29 @@ export class InspectorPanel extends LitElement {
 			display: flex;
 			flex-direction: column;
 			height: 100%;
-			background: var(--app-surface, #0f172a);
-			color: var(--sl-color-neutral-900);
+			background: var(--app-surface);
+			color: var(--app-text);
 			font-family: var(--sl-font-sans);
 			font-size: var(--sl-font-size-small);
 			overflow: hidden;
+		}
+
+		sl-button[variant='primary']:not([outline])::part(base) {
+			background-color: var(--app-primary-bg);
+			border-color: var(--app-primary-bg);
+			color: var(--app-primary-fg);
+		}
+
+		sl-button[variant='primary']:not([outline])::part(base):hover {
+			background-color: var(--app-primary-hover);
+			border-color: var(--app-primary-hover);
 		}
 
 		sl-tab-group {
 			height: 100%;
 			display: flex;
 			flex-direction: column;
+			--indicator-color: var(--app-text);
 		}
 
 		sl-tab-group::part(base) {
@@ -63,6 +75,12 @@ export class InspectorPanel extends LitElement {
 		sl-tab::part(base) {
 			padding: 0.7rem 0.6rem;
 			font-size: 0.8rem;
+			color: var(--app-muted);
+		}
+
+		sl-tab[active]::part(base) {
+			color: var(--app-text);
+			font-weight: 600;
 		}
 
 		sl-tab-panel::part(base) {
@@ -85,15 +103,15 @@ export class InspectorPanel extends LitElement {
 		.section {
 			display: flex;
 			flex-direction: column;
-			gap: 0.65rem;
+			gap: 0.6rem;
 		}
 
 		.section-title {
 			font-size: 0.72rem;
-			font-weight: 700;
+			font-weight: 600;
 			text-transform: uppercase;
 			letter-spacing: 0.06em;
-			color: var(--sl-color-neutral-500);
+			color: var(--app-muted);
 			margin: 0;
 		}
 
@@ -128,13 +146,17 @@ export class InspectorPanel extends LitElement {
 		}
 
 		.emoji-btn {
-			background: var(--sl-color-neutral-100);
-			border: 1px solid var(--sl-color-neutral-200);
+			background: var(--app-elevated);
+			border: 1px solid var(--app-border);
 			border-radius: var(--sl-border-radius-medium);
 			padding: 0.4rem 0;
-			font-size: 1.3rem;
+			font-size: 1.25rem;
 			cursor: pointer;
 			line-height: 1.2;
+		}
+
+		.emoji-btn:hover {
+			border-color: var(--app-muted);
 		}
 
 		.emoji-btn:active {
@@ -147,19 +169,26 @@ export class InspectorPanel extends LitElement {
 			justify-content: space-between;
 			padding: 0.5rem 0.65rem;
 			border-radius: var(--sl-border-radius-medium);
-			background: var(--sl-color-neutral-100);
-			border: 1px solid transparent;
+			background: var(--app-elevated);
+			border: 1px solid var(--app-border);
 			cursor: pointer;
+			gap: 0.5rem;
 		}
 
 		.layer-item.selected {
-			border-color: var(--sl-color-primary-500);
-			background: rgba(56, 189, 248, 0.12);
+			border-color: var(--app-text);
+		}
+
+		.layer-label {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
 		.muted {
-			color: var(--sl-color-neutral-500);
+			color: var(--app-muted);
 			font-size: 0.78rem;
+			line-height: 1.35;
 		}
 
 		sl-range::part(form-control-label),
@@ -167,13 +196,14 @@ export class InspectorPanel extends LitElement {
 		sl-input::part(form-control-label),
 		sl-textarea::part(form-control-label) {
 			font-size: 0.78rem;
-			color: var(--sl-color-neutral-600);
+			color: var(--app-muted);
 		}
 	`;
 
 	constructor() {
 		super();
 		this.store = null;
+		this.lang = 'vi';
 		this.activeTab = 'photo';
 		this.hideTabs = false;
 		this._exportFormat = 'image/png';
@@ -203,15 +233,33 @@ export class InspectorPanel extends LitElement {
 		return this.store?.doc.layers.find((l) => l.id === this.store.selectedLayerId) || null;
 	}
 
-	_openFileDialog() {
+	_t(key, ...args) {
+		return t(this.lang, key, ...args);
+	}
+
+	_openPhotoPicker() {
 		this.renderRoot.querySelector('#photo-file-input')?.click();
 	}
 
-	_onFileSelected(event) {
+	_openOverlayImagePicker() {
+		this.renderRoot.querySelector('#overlay-image-input')?.click();
+	}
+
+	_onPhotoFileSelected(event) {
 		const file = event.target.files?.[0];
 		if (file) {
 			this.dispatchEvent(
 				new CustomEvent('photo-file-selected', { detail: { file }, bubbles: true, composed: true })
+			);
+		}
+		event.target.value = '';
+	}
+
+	_onOverlayImageSelected(event) {
+		const file = event.target.files?.[0];
+		if (file) {
+			this.dispatchEvent(
+				new CustomEvent('overlay-image-selected', { detail: { file }, bubbles: true, composed: true })
 			);
 		}
 		event.target.value = '';
@@ -224,23 +272,29 @@ export class InspectorPanel extends LitElement {
 
 	_renderPhotoTab() {
 		const { canvas, photo } = this.store.doc;
-		const t = photo.transform;
+		const tr = photo.transform;
 		const f = photo.filter;
 
 		return html`
 			<div class="stack">
 				<div class="section">
-					<h3 class="section-title">Photo Source</h3>
-					<input id="photo-file-input" type="file" accept="image/*" hidden @change=${this._onFileSelected} />
-					<sl-button variant="primary" size="medium" @click=${this._openFileDialog}>
+					<h3 class="section-title">${this._t('photoSource')}</h3>
+					<input
+						id="photo-file-input"
+						type="file"
+						accept="image/*"
+						hidden
+						@change=${this._onPhotoFileSelected}
+					/>
+					<sl-button variant="primary" size="medium" @click=${this._openPhotoPicker}>
 						<sl-icon slot="prefix" name="image"></sl-icon>
-						${photo.assetId ? 'Replace Photo' : 'Choose Photo'}
+						${photo.assetId ? this._t('replacePhoto') : this._t('choosePhoto')}
 					</sl-button>
 					${photo.fileName ? html`<span class="muted">${photo.fileName}</span>` : ''}
 				</div>
 
 				<div class="section">
-					<h3 class="section-title">Wallpaper Size</h3>
+					<h3 class="section-title">${this._t('wallpaperSize')}</h3>
 					<sl-select
 						hoist
 						size="small"
@@ -261,49 +315,49 @@ export class InspectorPanel extends LitElement {
 						.checked=${this.store.showSafeArea}
 						@sl-change=${(e) => this.store.setShowSafeArea(e.target.checked)}
 					>
-						Show lock-screen / taskbar safe area
+						${this._t('safeArea')}
 					</sl-switch>
 				</div>
 
 				<div class="section">
-					<h3 class="section-title">Reframe</h3>
+					<h3 class="section-title">${this._t('reframe')}</h3>
 					<div class="row">
 						<sl-button
 							size="small"
 							style="flex:1"
-							variant=${t.fitMode === 'cover' ? 'primary' : 'default'}
-							?outline=${t.fitMode !== 'cover'}
+							variant=${tr.fitMode === 'cover' ? 'primary' : 'default'}
+							?outline=${tr.fitMode !== 'cover'}
 							@click=${() => this.store.update((d) => (d.photo.transform.fitMode = 'cover'))}
 						>
-							Fill (Cover)
+							${this._t('fillCover')}
 						</sl-button>
 						<sl-button
 							size="small"
 							style="flex:1"
-							variant=${t.fitMode === 'contain' ? 'primary' : 'default'}
-							?outline=${t.fitMode !== 'contain'}
+							variant=${tr.fitMode === 'contain' ? 'primary' : 'default'}
+							?outline=${tr.fitMode !== 'contain'}
 							@click=${() => this.store.update((d) => (d.photo.transform.fitMode = 'contain'))}
 						>
-							Fit (Contain)
+							${this._t('fitContain')}
 						</sl-button>
 					</div>
 					<sl-range
-						label="Zoom (${Math.round(t.scale * 100)}%)"
+						label="${this._t('zoom')} (${Math.round(tr.scale * 100)}%)"
 						min="0.4"
 						max="2.5"
 						step="0.02"
-						.value=${t.scale}
+						.value=${tr.scale}
 						@sl-input=${(e) =>
 							this.store.update((d) => (d.photo.transform.scale = Number(e.target.value)), {
 								recordHistory: false,
 							})}
 					></sl-range>
 					<sl-range
-						label="Rotation (${t.rotation}°)"
+						label="${this._t('rotation')} (${tr.rotation}°)"
 						min="-180"
 						max="180"
 						step="1"
-						.value=${t.rotation}
+						.value=${tr.rotation}
 						@sl-input=${(e) =>
 							this.store.update((d) => (d.photo.transform.rotation = Number(e.target.value)), {
 								recordHistory: false,
@@ -316,7 +370,7 @@ export class InspectorPanel extends LitElement {
 							@click=${() => this.store.update((d) => (d.photo.transform.flipX = !d.photo.transform.flipX))}
 						>
 							<sl-icon slot="prefix" name="symmetry-vertical"></sl-icon>
-							Flip H
+							${this._t('flipH')}
 						</sl-button>
 						<sl-button
 							size="small"
@@ -332,13 +386,13 @@ export class InspectorPanel extends LitElement {
 								})}
 						>
 							<sl-icon slot="prefix" name="arrow-counterclockwise"></sl-icon>
-							Reset
+							${this._t('reset')}
 						</sl-button>
 					</div>
 				</div>
 
 				<div class="section">
-					<h3 class="section-title">Art Filter</h3>
+					<h3 class="section-title">${this._t('artFilter')}</h3>
 					<div class="chip-grid">
 						${ART_FILTER_PRESETS.map(
 							(preset) => html`
@@ -348,13 +402,13 @@ export class InspectorPanel extends LitElement {
 									?outline=${f.presetId !== preset.id}
 									@click=${() => this.store.update((d) => (d.photo.filter.presetId = preset.id))}
 								>
-									${preset.label}
+									${this._t(preset.labelKey)}
 								</sl-button>
 							`
 						)}
 					</div>
 					<sl-range
-						label="Brightness (${Math.round(f.adjustments.brightness * 100)}%)"
+						label="${this._t('brightness')} (${Math.round(f.adjustments.brightness * 100)}%)"
 						min="0.5"
 						max="1.5"
 						step="0.02"
@@ -365,7 +419,7 @@ export class InspectorPanel extends LitElement {
 							})}
 					></sl-range>
 					<sl-range
-						label="Background Blur (${f.adjustments.blur}px)"
+						label="${this._t('backgroundBlur')} (${f.adjustments.blur}px)"
 						min="0"
 						max="16"
 						step="0.5"
@@ -376,7 +430,7 @@ export class InspectorPanel extends LitElement {
 							})}
 					></sl-range>
 					<sl-range
-						label="Vignette (${Math.round(f.adjustments.vignette * 100)}%)"
+						label="${this._t('vignette')} (${Math.round(f.adjustments.vignette * 100)}%)"
 						min="0"
 						max="0.8"
 						step="0.02"
@@ -395,38 +449,55 @@ export class InspectorPanel extends LitElement {
 		this.store.update(
 			(draft) => {
 				const cal = draft.layers.find((l) => l.type === 'calendar');
-				if (cal) mutator(cal);
+				if (cal) mutator(cal, draft);
 			},
 			{ recordHistory }
 		);
 	}
 
+	_applyCalendarLayout(layout) {
+		this._updateCalendar((c, draft) => {
+			c.config.layout = layout;
+			const isPortrait = draft.canvas.height > draft.canvas.width;
+			if (layout === 'horizontal') {
+				c.x = 0.5;
+				c.y = 0.84;
+				c.width = 0.88;
+			} else {
+				c.width = isPortrait ? 0.84 : 0.36;
+				c.x = isPortrait ? 0.5 : 0.72;
+				c.y = isPortrait ? 0.62 : 0.5;
+			}
+		});
+	}
+
 	_renderCalendarTab() {
 		const cal = this._calendarLayer;
-		if (!cal) return html`<p class="muted">No calendar layer found.</p>`;
+		if (!cal) return '';
 		const { config } = cal;
 		const { style } = config;
+		const hasPalette = Boolean(this.store.doc.photo.palette);
 
 		return html`
 			<div class="stack">
 				<div class="section">
-					<h3 class="section-title">Month & Lunisolar</h3>
+					<h3 class="section-title">${this._t('monthAndLunar')}</h3>
 					<div class="row">
 						<sl-select
 							hoist
 							size="small"
-							label="Month"
+							label=${this._t('month')}
 							style="flex:1"
 							.value=${String(config.month)}
 							@sl-change=${(e) => this._updateCalendar((c) => (c.config.month = Number(e.target.value)))}
 						>
 							${Array.from({ length: 12 }, (_, i) => i + 1).map(
-								(m) => html`<sl-option value=${String(m)}>Tháng ${m}</sl-option>`
+								(m) => html`<sl-option value=${String(m)}>${this._t('monthLabel', m)}</sl-option>`
 							)}
 						</sl-select>
 						<sl-input
 							size="small"
-							label="Year"
+							label=${this._t('year')}
 							type="number"
 							min="1900"
 							max="2100"
@@ -441,7 +512,7 @@ export class InspectorPanel extends LitElement {
 						.checked=${config.showLunar}
 						@sl-change=${(e) => this._updateCalendar((c) => (c.config.showLunar = e.target.checked))}
 					>
-						Lunisolar Calendar (Âm Lịch)
+						${this._t('showLunar')}
 					</sl-switch>
 
 					<sl-switch
@@ -450,7 +521,7 @@ export class InspectorPanel extends LitElement {
 						?disabled=${!config.showLunar}
 						@sl-change=${(e) => this._updateCalendar((c) => (c.config.showCanChi = e.target.checked))}
 					>
-						Can Chi Subtitle
+						${this._t('showCanChi')}
 					</sl-switch>
 
 					<div class="row">
@@ -461,7 +532,7 @@ export class InspectorPanel extends LitElement {
 							?outline=${config.weekStart !== 'mon'}
 							@click=${() => this._updateCalendar((c) => (c.config.weekStart = 'mon'))}
 						>
-							Mon Start
+							${this._t('monStart')}
 						</sl-button>
 						<sl-button
 							size="small"
@@ -470,13 +541,37 @@ export class InspectorPanel extends LitElement {
 							?outline=${config.weekStart !== 'sun'}
 							@click=${() => this._updateCalendar((c) => (c.config.weekStart = 'sun'))}
 						>
-							Sun Start
+							${this._t('sunStart')}
 						</sl-button>
 					</div>
 				</div>
 
 				<div class="section">
-					<h3 class="section-title">Style Preset</h3>
+					<h3 class="section-title">${this._t('calendarLayout')}</h3>
+					<div class="row">
+						<sl-button
+							size="small"
+							style="flex:1"
+							variant=${config.layout !== 'horizontal' ? 'primary' : 'default'}
+							?outline=${config.layout === 'horizontal'}
+							@click=${() => this._applyCalendarLayout('grid')}
+						>
+							${this._t('layoutGrid')}
+						</sl-button>
+						<sl-button
+							size="small"
+							style="flex:1"
+							variant=${config.layout === 'horizontal' ? 'primary' : 'default'}
+							?outline=${config.layout !== 'horizontal'}
+							@click=${() => this._applyCalendarLayout('horizontal')}
+						>
+							${this._t('layoutHorizontal')}
+						</sl-button>
+					</div>
+				</div>
+
+				<div class="section">
+					<h3 class="section-title">${this._t('stylePreset')}</h3>
 					<div class="chip-grid">
 						${CALENDAR_STYLE_PRESETS.map(
 							(preset) => html`
@@ -485,26 +580,61 @@ export class InspectorPanel extends LitElement {
 									variant=${config.stylePresetId === preset.id ? 'primary' : 'default'}
 									?outline=${config.stylePresetId !== preset.id}
 									@click=${() => {
-										this._updateCalendar((c) => {
+										this._updateCalendar((c, draft) => {
 											c.config.stylePresetId = preset.id;
 											c.config.style = { ...preset.style };
+											c.config.blendWithPhoto = preset.adaptiveColor;
+											if (preset.layout !== c.config.layout) {
+												c.config.layout = preset.layout;
+												const isPortrait = draft.canvas.height > draft.canvas.width;
+												if (preset.layout === 'horizontal') {
+													c.x = 0.5;
+													c.y = 0.84;
+													c.width = 0.88;
+												} else {
+													c.width = isPortrait ? 0.84 : 0.36;
+													c.x = isPortrait ? 0.5 : 0.72;
+													c.y = isPortrait ? 0.62 : 0.5;
+												}
+											}
+											if (preset.adaptiveColor && draft.photo.palette) {
+												applyPaletteToCalendar(c, draft.photo.palette);
+											}
 										});
 										this._loadFontAndRedraw(preset.style.fontFamily);
 									}}
 								>
-									${preset.label}
+									${this._t(preset.labelKey)}
 								</sl-button>
 							`
 						)}
 					</div>
+					<sl-switch
+						size="small"
+						.checked=${Boolean(config.blendWithPhoto)}
+						@sl-change=${(e) => {
+							const enabled = e.target.checked;
+							this._updateCalendar((c, draft) => {
+								c.config.blendWithPhoto = enabled;
+								if (enabled && draft.photo.palette) {
+									applyPaletteToCalendar(c, draft.photo.palette);
+								} else if (!enabled) {
+									const preset = getPresetById(CALENDAR_STYLE_PRESETS, c.config.stylePresetId);
+									c.config.style = { ...preset.style };
+								}
+							});
+						}}
+					>
+						${this._t('blendWithPhoto')}${hasPalette ? '' : ''}
+					</sl-switch>
 				</div>
 
 				<div class="section">
-					<h3 class="section-title">Typography & Style</h3>
+					<h3 class="section-title">${this._t('typographyAndStyle')}</h3>
 					<sl-select
 						hoist
 						size="small"
-						label="Vietnamese Font (On-Demand)"
+						label=${this._t('font')}
 						.value=${getFontByFamily(style.fontFamily).id}
 						@sl-change=${(e) => {
 							const font = getFontById(e.target.value);
@@ -516,16 +646,16 @@ export class InspectorPanel extends LitElement {
 					</sl-select>
 
 					<sl-range
-						label="Calendar Size (${Math.round(cal.width * 100)}%)"
-						min="0.24"
-						max="0.9"
+						label="${this._t('calendarSize')} (${Math.round(cal.width * 100)}%)"
+						min="0.2"
+						max="0.96"
 						step="0.01"
 						.value=${cal.width}
 						@sl-input=${(e) => this._updateCalendar((c) => (c.width = Number(e.target.value)), false)}
 					></sl-range>
 
 					<sl-range
-						label="Card Background Opacity (${Math.round((style.surfaceOpacity ?? 0) * 100)}%)"
+						label="${this._t('cardOpacity')} (${Math.round((style.surfaceOpacity ?? 0) * 100)}%)"
 						min="0"
 						max="1"
 						step="0.02"
@@ -534,7 +664,7 @@ export class InspectorPanel extends LitElement {
 					></sl-range>
 
 					<sl-range
-						label="Corner Radius (${style.borderRadius ?? 0}px)"
+						label="${this._t('cornerRadius')} (${style.borderRadius ?? 0}px)"
 						min="0"
 						max="48"
 						step="1"
@@ -543,7 +673,7 @@ export class InspectorPanel extends LitElement {
 					></sl-range>
 
 					<div class="row-between">
-						<span>Text Color</span>
+						<span>${this._t('textColor')}</span>
 						<sl-color-picker
 							hoist
 							size="small"
@@ -553,7 +683,7 @@ export class InspectorPanel extends LitElement {
 						></sl-color-picker>
 					</div>
 					<div class="row-between">
-						<span>Accent Color (Sunday / Lunar)</span>
+						<span>${this._t('accentColor')}</span>
 						<sl-color-picker
 							hoist
 							size="small"
@@ -563,7 +693,7 @@ export class InspectorPanel extends LitElement {
 						></sl-color-picker>
 					</div>
 					<div class="row-between">
-						<span>Card Surface Color</span>
+						<span>${this._t('surfaceColor')}</span>
 						<sl-color-picker
 							hoist
 							size="small"
@@ -600,7 +730,7 @@ export class InspectorPanel extends LitElement {
 		return html`
 			<div class="section">
 				<div class="row-between">
-					<h3 class="section-title">Selected ${layer.type}</h3>
+					<h3 class="section-title">${this._t('selectedLayer')} · ${layer.type}</h3>
 					<sl-button
 						size="small"
 						variant="danger"
@@ -612,8 +742,7 @@ export class InspectorPanel extends LitElement {
 							this.store.setSelectedLayer(null);
 						}}
 					>
-						<sl-icon slot="prefix" name="trash"></sl-icon>
-						Delete
+						${this._t('delete')}
 					</sl-button>
 				</div>
 
@@ -623,13 +752,15 @@ export class InspectorPanel extends LitElement {
 								<sl-textarea
 									size="small"
 									rows="2"
+									placeholder=${this._t('textPlaceholder')}
+									help-text=${this._t('textHint')}
 									.value=${layer.content}
 									@sl-input=${(e) => updateLayer((l) => (l.content = e.target.value), false)}
 								></sl-textarea>
 								<sl-select
 									hoist
 									size="small"
-									label="Font"
+									label=${this._t('font')}
 									.value=${getFontByFamily(layer.fontFamily).id}
 									@sl-change=${(e) => {
 										const font = getFontById(e.target.value);
@@ -640,14 +771,14 @@ export class InspectorPanel extends LitElement {
 									${VIETNAMESE_FONTS.map((f) => html`<sl-option value=${f.id}>${f.label}</sl-option>`)}
 								</sl-select>
 								<sl-range
-									label="Font Size (${layer.fontSize}px)"
-									min="24"
-									max="180"
+									label="${this._t('fontSize')} (${layer.fontSize}px)"
+									min="16"
+									max="240"
 									.value=${layer.fontSize}
 									@sl-input=${(e) => updateLayer((l) => (l.fontSize = Number(e.target.value)), false)}
 								></sl-range>
 								<div class="row-between">
-									<span>Text Color</span>
+									<span>${this._t('textColor')}</span>
 									<sl-color-picker
 										hoist
 										size="small"
@@ -663,9 +794,9 @@ export class InspectorPanel extends LitElement {
 					layer.type === 'emoji'
 						? html`
 								<sl-range
-									label="Emoji Size (${layer.size}px)"
-									min="32"
-									max="240"
+									label="${this._t('size')} (${layer.size}px)"
+									min="24"
+									max="320"
 									.value=${layer.size}
 									@sl-input=${(e) => updateLayer((l) => (l.size = Number(e.target.value)), false)}
 								></sl-range>
@@ -673,31 +804,37 @@ export class InspectorPanel extends LitElement {
 						: ''
 				}
 				${
-					layer.type === 'icon'
+					layer.type === 'image'
 						? html`
 								<sl-range
-									label="Icon Size (${layer.size}px)"
-									min="32"
-									max="240"
-									.value=${layer.size}
-									@sl-input=${(e) => updateLayer((l) => (l.size = Number(e.target.value)), false)}
+									label="${this._t('imageWidth')} (${Math.round((layer.width ?? 0.22) * 100)}%)"
+									min="0.06"
+									max="0.95"
+									step="0.01"
+									.value=${layer.width ?? 0.22}
+									@sl-input=${(e) => updateLayer((l) => (l.width = Number(e.target.value)), false)}
 								></sl-range>
-								<div class="row-between">
-									<span>Icon Color</span>
-									<sl-color-picker
-										hoist
-										size="small"
-										swatches=${COLOR_SWATCHES}
-										.value=${layer.color}
-										@sl-input=${(e) => updateLayer((l) => (l.color = e.target.value), false)}
-									></sl-color-picker>
-								</div>
+								<sl-range
+									label="${this._t('opacity')} (${Math.round((layer.opacity ?? 1) * 100)}%)"
+									min="0.1"
+									max="1"
+									step="0.02"
+									.value=${layer.opacity ?? 1}
+									@sl-input=${(e) => updateLayer((l) => (l.opacity = Number(e.target.value)), false)}
+								></sl-range>
+								<sl-switch
+									size="small"
+									.checked=${Boolean(layer.shadow)}
+									@sl-change=${(e) => updateLayer((l) => (l.shadow = e.target.checked))}
+								>
+									${this._t('dropShadow')}
+								</sl-switch>
 							`
 						: ''
 				}
 
 				<sl-range
-					label="Rotation (${layer.rotation}°)"
+					label="${this._t('rotation')} (${layer.rotation}°)"
 					min="-180"
 					max="180"
 					.value=${layer.rotation}
@@ -714,17 +851,21 @@ export class InspectorPanel extends LitElement {
 		return html`
 			<div class="stack">
 				<div class="section">
-					<h3 class="section-title">Add Text</h3>
-					<sl-button size="small" @click=${() => this._addLayer(createTextLayer('Chúc Mừng Năm Mới'))}>
+					<h3 class="section-title">${this._t('addText')}</h3>
+					<sl-button
+						size="small"
+						@click=${() => this._addLayer(createTextLayer(this.lang === 'en' ? 'Happy New Year 🌸' : 'Chúc Mừng Năm Mới 🌸'))}
+					>
 						<sl-icon slot="prefix" name="fonts"></sl-icon>
-						Add Text Overlay
+						${this._t('addTextBtn')}
 					</sl-button>
+					<span class="muted">${this._t('textHint')}</span>
 				</div>
 
 				<div class="section">
-					<h3 class="section-title">Add Emoji</h3>
+					<h3 class="section-title">${this._t('frequentEmoji')}</h3>
 					<div class="emoji-grid">
-						${QUICK_EMOJIS.map(
+						${FREQUENT_EMOJIS.map(
 							(emoji) => html`
 								<button class="emoji-btn" @click=${() => this._addLayer(createEmojiLayer(emoji))}>
 									${emoji}
@@ -735,55 +876,40 @@ export class InspectorPanel extends LitElement {
 				</div>
 
 				<div class="section">
-					<h3 class="section-title">Add Vector Icon</h3>
-					<div class="chip-grid">
-						${VECTOR_ICONS.map(
-							(icon) => html`
-								<sl-button
-									size="small"
-									outline
-									@click=${() => this._addLayer(createIconLayer(icon.id))}
-								>
-									<svg
-										slot="prefix"
-										viewBox=${icon.viewBox}
-										width="15"
-										height="15"
-										aria-hidden="true"
-										fill=${icon.strokeOnly ? 'none' : 'currentColor'}
-										stroke=${icon.strokeOnly ? 'currentColor' : 'none'}
-										stroke-width="1.8"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<path d=${icon.path}></path>
-									</svg>
-									${icon.label}
-								</sl-button>
-							`
-						)}
-					</div>
+					<h3 class="section-title">${this._t('insertImage')}</h3>
+					<input
+						id="overlay-image-input"
+						type="file"
+						accept="image/png,image/webp,image/svg+xml,image/*"
+						hidden
+						@change=${this._onOverlayImageSelected}
+					/>
+					<sl-button size="small" outline @click=${this._openOverlayImagePicker}>
+						<sl-icon slot="prefix" name="file-earmark-image"></sl-icon>
+						${this._t('insertImageBtn')}
+					</sl-button>
+					<span class="muted">${this._t('insertImageHint')}</span>
 				</div>
 
 				${this._renderSelectedLayerControls(selected)}
 
 				<div class="section">
-					<h3 class="section-title">Layers (${layers.length})</h3>
+					<h3 class="section-title">${this._t('layers')} (${layers.length})</h3>
 					${layers.map(
 						(layer) => html`
 							<div
 								class="layer-item ${layer.id === this.store.selectedLayerId ? 'selected' : ''}"
 								@click=${() => this.store.setSelectedLayer(layer.id)}
 							>
-								<span>
+								<span class="layer-label">
 									${
 										layer.type === 'calendar'
-											? '📅 Month Calendar'
+											? `📅 ${this._t('layerCalendar')}`
 											: layer.type === 'text'
-												? `T ${layer.content.slice(0, 18)}`
+												? `T ${layer.content.slice(0, 20)}`
 												: layer.type === 'emoji'
-													? `${layer.emoji} Emoji`
-													: `✦ ${layer.iconId}`
+													? `${layer.emoji} ${this._t('layerEmoji')}`
+													: `🖼️ ${layer.fileName || this._t('layerImage')}`
 									}
 								</span>
 								<sl-switch
@@ -792,8 +918,8 @@ export class InspectorPanel extends LitElement {
 									@click=${(e) => e.stopPropagation()}
 									@sl-change=${(e) =>
 										this.store.update((draft) => {
-											const t = draft.layers.find((l) => l.id === layer.id);
-											if (t) t.visible = e.target.checked;
+											const target = draft.layers.find((l) => l.id === layer.id);
+											if (target) target.visible = e.target.checked;
 										})}
 								></sl-switch>
 							</div>
@@ -811,26 +937,26 @@ export class InspectorPanel extends LitElement {
 		return html`
 			<div class="stack">
 				<div class="section">
-					<h3 class="section-title">Output Resolution</h3>
-					<div class="muted">${width} × ${height} px (native resolution)</div>
+					<h3 class="section-title">${this._t('outputResolution')}</h3>
+					<div class="muted">${width} × ${height} px (${this._t('nativeResolution')})</div>
 
 					<sl-select
 						hoist
 						size="small"
-						label="Format"
+						label=${this._t('format')}
 						.value=${this._exportFormat}
 						@sl-change=${(e) => (this._exportFormat = e.target.value)}
 					>
-						<sl-option value="image/png">PNG (Lossless)</sl-option>
-						<sl-option value="image/jpeg">JPEG (Smaller file)</sl-option>
-						<sl-option value="image/webp">WebP (Modern)</sl-option>
+						<sl-option value="image/png">${this._t('formatPng')}</sl-option>
+						<sl-option value="image/jpeg">${this._t('formatJpeg')}</sl-option>
+						<sl-option value="image/webp">${this._t('formatWebp')}</sl-option>
 					</sl-select>
 
 					${
 						this._exportFormat !== 'image/png'
 							? html`
 									<sl-range
-										label="Quality (${Math.round(this._exportQuality * 100)}%)"
+										label="${this._t('quality')} (${Math.round(this._exportQuality * 100)}%)"
 										min="0.6"
 										max="1"
 										step="0.02"
@@ -854,7 +980,7 @@ export class InspectorPanel extends LitElement {
 							)}
 					>
 						<sl-icon slot="prefix" name="download"></sl-icon>
-						Download Wallpaper
+						${this._t('downloadWallpaper')}
 					</sl-button>
 
 					${
@@ -876,7 +1002,7 @@ export class InspectorPanel extends LitElement {
 											)}
 									>
 										<sl-icon slot="prefix" name="share"></sl-icon>
-										Share / Save to Photos
+										${this._t('shareWallpaper')}
 									</sl-button>
 								`
 							: ''
@@ -908,10 +1034,16 @@ export class InspectorPanel extends LitElement {
 
 		return html`
 			<sl-tab-group @sl-tab-show=${(e) => (this.activeTab = e.detail.name)}>
-				<sl-tab slot="nav" panel="photo" ?active=${this.activeTab === 'photo'}>Photo</sl-tab>
-				<sl-tab slot="nav" panel="calendar" ?active=${this.activeTab === 'calendar'}>Calendar</sl-tab>
-				<sl-tab slot="nav" panel="overlays" ?active=${this.activeTab === 'overlays'}>Overlays</sl-tab>
-				<sl-tab slot="nav" panel="export" ?active=${this.activeTab === 'export'}>Export</sl-tab>
+				<sl-tab slot="nav" panel="photo" ?active=${this.activeTab === 'photo'}>${this._t('tabPhoto')}</sl-tab>
+				<sl-tab slot="nav" panel="calendar" ?active=${this.activeTab === 'calendar'}
+					>${this._t('tabCalendar')}</sl-tab
+				>
+				<sl-tab slot="nav" panel="overlays" ?active=${this.activeTab === 'overlays'}
+					>${this._t('tabOverlays')}</sl-tab
+				>
+				<sl-tab slot="nav" panel="export" ?active=${this.activeTab === 'export'}
+					>${this._t('tabExport')}</sl-tab
+				>
 
 				<sl-tab-panel name="photo">${this._renderPhotoTab()}</sl-tab-panel>
 				<sl-tab-panel name="calendar">${this._renderCalendarTab()}</sl-tab-panel>

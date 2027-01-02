@@ -1,9 +1,7 @@
-import { VECTOR_ICONS, getPresetById } from '../state/schema.js';
-
 /**
- * Render text, emoji, or SVG vector icon overlay layers and return their bounding box.
+ * Render text, emoji, or transparent bitmap image overlay layers and return their bounding box.
  */
-export function renderOverlayLayer(ctx, layer, canvasWidth, canvasHeight) {
+export function renderOverlayLayer(ctx, layer, canvasWidth, canvasHeight, getAsset) {
 	const cx = layer.x * canvasWidth;
 	const cy = layer.y * canvasHeight;
 	const scaleFactor = Math.min(canvasWidth, canvasHeight) / 1080;
@@ -20,7 +18,7 @@ export function renderOverlayLayer(ctx, layer, canvasWidth, canvasHeight) {
 
 	if (layer.type === 'text') {
 		const fontSize = Math.round((layer.fontSize || 64) * scaleFactor);
-		ctx.font = `${layer.fontWeight || 700} ${fontSize}px ${layer.fontFamily || 'Inter, system-ui, sans-serif'}`;
+		ctx.font = `${layer.fontWeight || 700} ${fontSize}px ${layer.fontFamily || 'system-ui, sans-serif'}`;
 		ctx.fillStyle = layer.color || '#ffffff';
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
@@ -60,30 +58,25 @@ export function renderOverlayLayer(ctx, layer, canvasWidth, canvasHeight) {
 		ctx.fillText(layer.emoji || '🌸', 0, 0);
 		width = size * 1.2;
 		height = size * 1.2;
-	} else if (layer.type === 'icon') {
-		const icon = getPresetById(VECTOR_ICONS, layer.iconId);
-		const size = Math.round((layer.size || 88) * scaleFactor);
-		const scale = size / 24;
+	} else if (layer.type === 'image') {
+		const bitmap = getAsset ? getAsset(layer.assetId) : null;
+		const aspect = layer.aspectRatio || 1;
+		width = Math.max(40, (layer.width || 0.22) * canvasWidth);
+		height = width / aspect;
 
-		ctx.save();
-		ctx.scale(scale, scale);
-		ctx.translate(-12, -12);
-
-		const path = new Path2D(icon.path);
-		if (icon.strokeOnly) {
-			ctx.strokeStyle = layer.color || '#fde68a';
-			ctx.lineWidth = 1.8;
-			ctx.lineCap = 'round';
-			ctx.lineJoin = 'round';
-			ctx.stroke(path);
-		} else {
-			ctx.fillStyle = layer.color || '#fde68a';
-			ctx.fill(path);
+		if (layer.shadow) {
+			ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+			ctx.shadowBlur = Math.max(8, width * 0.06);
+			ctx.shadowOffsetY = Math.max(3, width * 0.02);
 		}
-		ctx.restore();
 
-		width = size * 1.15;
-		height = size * 1.15;
+		if (bitmap) {
+			ctx.drawImage(bitmap, -width / 2, -height / 2, width, height);
+		} else {
+			ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+			ctx.setLineDash([6, 4]);
+			ctx.strokeRect(-width / 2, -height / 2, width, height);
+		}
 	}
 
 	ctx.restore();

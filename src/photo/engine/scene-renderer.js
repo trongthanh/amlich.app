@@ -7,15 +7,14 @@ import { renderOverlayLayer } from './layer-renderer.js';
  */
 function renderPhotoBackground(ctx, doc, image) {
 	const { width, height, backgroundColor } = doc.canvas;
-	ctx.fillStyle = backgroundColor || '#0f172a';
+	ctx.fillStyle = backgroundColor || '#09090b';
 	ctx.fillRect(0, 0, width, height);
 
 	if (!image) {
-		// Subtle ambient gradient placeholder when no photo is loaded yet
 		const grad = ctx.createLinearGradient(0, 0, width, height);
-		grad.addColorStop(0, '#1e293b');
-		grad.addColorStop(0.55, '#0f172a');
-		grad.addColorStop(1, '#312e81');
+		grad.addColorStop(0, '#18181b');
+		grad.addColorStop(0.55, '#09090b');
+		grad.addColorStop(1, '#27272a');
 		ctx.fillStyle = grad;
 		ctx.fillRect(0, 0, width, height);
 		return;
@@ -51,21 +50,58 @@ function renderSafeAreaGuide(ctx, canvas) {
 	const isPortrait = height > width;
 
 	ctx.save();
-	ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
-	ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+	ctx.strokeStyle = 'rgba(250, 250, 250, 0.55)';
+	ctx.fillStyle = 'rgba(250, 250, 250, 0.08)';
 	ctx.lineWidth = Math.max(2, Math.min(width, height) * 0.002);
 	ctx.setLineDash([12, 8]);
 
 	if (isPortrait) {
-		// Mobile lock-screen clock + status bar zone (top ~28%)
 		const clockH = height * 0.28;
 		ctx.fillRect(width * 0.08, height * 0.06, width * 0.84, clockH);
 		ctx.strokeRect(width * 0.08, height * 0.06, width * 0.84, clockH);
 	} else {
-		// Desktop taskbar / dock zone (bottom ~8%)
 		const dockH = height * 0.08;
 		ctx.fillRect(0, height - dockH, width, dockH);
 		ctx.strokeRect(0, height - dockH, width, dockH);
+	}
+	ctx.restore();
+}
+
+/**
+ * Return the 4 corner resize handle coordinates for a layer's bounding box.
+ */
+export function getResizeHandles(bounds) {
+	return [
+		{ id: 'nw', x: bounds.x, y: bounds.y },
+		{ id: 'ne', x: bounds.x + bounds.width, y: bounds.y },
+		{ id: 'sw', x: bounds.x, y: bounds.y + bounds.height },
+		{ id: 'se', x: bounds.x + bounds.width, y: bounds.y + bounds.height },
+	];
+}
+
+/**
+ * Draw selection outline and 4 corner resize anchors (editor-only, never drawn on export).
+ */
+function renderSelectionBox(ctx, bounds, canvasWidth, canvasHeight) {
+	const minEdge = Math.min(canvasWidth, canvasHeight);
+	const strokeW = Math.max(2, minEdge * 0.0022);
+	const handleR = Math.max(9, minEdge * 0.011);
+
+	ctx.save();
+	ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+	ctx.lineWidth = strokeW;
+	ctx.setLineDash([10, 6]);
+	ctx.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+
+	ctx.setLineDash([]);
+	for (const h of getResizeHandles(bounds)) {
+		ctx.beginPath();
+		ctx.arc(h.x, h.y, handleR, 0, Math.PI * 2);
+		ctx.fillStyle = '#ffffff';
+		ctx.fill();
+		ctx.lineWidth = Math.max(2, strokeW * 1.1);
+		ctx.strokeStyle = '#18181b';
+		ctx.stroke();
 	}
 	ctx.restore();
 }
@@ -98,7 +134,7 @@ export function renderScene(ctx, doc, getAsset, options = {}) {
 		if (layer.type === 'calendar') {
 			bounds = renderCalendarLayer(ctx, layer, width, height);
 		} else {
-			bounds = renderOverlayLayer(ctx, layer, width, height);
+			bounds = renderOverlayLayer(ctx, layer, width, height, getAsset);
 		}
 
 		if (bounds) {
@@ -106,19 +142,13 @@ export function renderScene(ctx, doc, getAsset, options = {}) {
 		}
 	}
 
-	// 3. Editor-only guides (never drawn during export)
+	// 3. Editor-only guides & corner resize anchors (never drawn during export)
 	if (options.showSafeArea) {
 		renderSafeAreaGuide(ctx, doc.canvas);
 	}
 
 	if (options.selectedLayerId && layerBounds.has(options.selectedLayerId)) {
-		const b = layerBounds.get(options.selectedLayerId);
-		ctx.save();
-		ctx.strokeStyle = '#38bdf8';
-		ctx.lineWidth = Math.max(2, Math.min(width, height) * 0.0025);
-		ctx.setLineDash([10, 6]);
-		ctx.strokeRect(b.x, b.y, b.width, b.height);
-		ctx.restore();
+		renderSelectionBox(ctx, layerBounds.get(options.selectedLayerId), width, height);
 	}
 
 	ctx.restore();

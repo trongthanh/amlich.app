@@ -1,18 +1,22 @@
 import { LitElement, css, html } from 'lit';
-import { renderScene } from '../engine/scene-renderer.js';
+import { getResizeHandles, renderScene } from '../engine/scene-renderer.js';
+import { t } from '../i18n.js';
 
 export const ELEMENT_NAME = 'editor-canvas';
 
 /**
  * Interactive wallpaper preview canvas (desktop & mobile touch friendly).
- * - Single-pointer drag: move hit overlay layer or pan background photo.
- * - Two-finger pinch (mobile) or mouse wheel (desktop): zoom photo.
+ * - Drag corner anchors of the selected layer to resize it smoothly.
+ * - Single-pointer drag on a layer to reposition it, or on background to pan photo.
+ * - Two-finger pinch (mobile) or mouse wheel (desktop) to zoom photo.
  * - Drag-and-drop image file directly onto the stage.
  */
 export class EditorCanvas extends LitElement {
 	static properties = {
 		store: { attribute: false },
+		lang: { type: String },
 		_isDragOver: { state: true },
+		_cursor: { state: true },
 	};
 
 	static styles = css`
@@ -22,12 +26,13 @@ export class EditorCanvas extends LitElement {
 			justify-content: center;
 			width: 100%;
 			height: 100%;
+			min-height: 0;
 			position: relative;
 			overflow: hidden;
 			user-select: none;
 			-webkit-user-select: none;
-			background: radial-gradient(circle at center, #1e293b 0%, #070b14 100%);
-			padding: 1rem;
+			background: var(--app-canvas-bg, #09090b);
+			padding: 0.75rem;
 			box-sizing: border-box;
 		}
 
@@ -38,38 +43,49 @@ export class EditorCanvas extends LitElement {
 			justify-content: center;
 			max-width: 100%;
 			max-height: 100%;
-			border-radius: 12px;
-			box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+			height: 100%;
+			width: 100%;
 			overflow: hidden;
-			outline: 1px solid rgba(148, 163, 184, 0.24);
 		}
 
-		.stage.drag-over {
-			outline: 2px dashed var(--sl-color-primary-400);
-			outline-offset: 6px;
+		.stage-frame {
+			position: relative;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			max-width: 100%;
+			max-height: 100%;
+			border-radius: 10px;
+			box-shadow: var(--app-canvas-shadow, 0 18px 44px rgba(0, 0, 0, 0.45));
+			overflow: hidden;
+			outline: 1px solid var(--app-border);
+		}
+
+		.stage.drag-over .stage-frame {
+			outline: 2px dashed var(--sl-color-neutral-900);
+			outline-offset: 4px;
 		}
 
 		canvas {
 			display: block;
 			max-width: 100%;
-			max-height: calc(100dvh - 8.5rem);
+			max-height: calc(100dvh - 5rem);
 			width: auto;
 			height: auto;
-			cursor: grab;
 			touch-action: none;
-		}
-
-		canvas:active {
-			cursor: grabbing;
 		}
 
 		@media (max-width: 860px) {
 			:host {
-				padding: 0.65rem;
+				padding: 4px;
+			}
+
+			.stage-frame {
+				border-radius: 8px;
 			}
 
 			canvas {
-				max-height: calc(100dvh - 9.5rem - env(safe-area-inset-bottom, 0px));
+				max-height: calc(100dvh - 6.75rem - env(safe-area-inset-bottom, 0px));
 			}
 		}
 
@@ -79,9 +95,9 @@ export class EditorCanvas extends LitElement {
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			background: rgba(15, 23, 42, 0.78);
-			color: var(--sl-color-primary-200);
-			font-size: 1rem;
+			background: rgba(9, 9, 11, 0.74);
+			color: #fafafa;
+			font-size: 0.95rem;
 			font-weight: 600;
 			pointer-events: none;
 		}
@@ -90,7 +106,9 @@ export class EditorCanvas extends LitElement {
 	constructor() {
 		super();
 		this.store = null;
+		this.lang = 'vi';
 		this._isDragOver = false;
+		this._cursor = 'grab';
 		this._layerBounds = new Map();
 		this._dragState = null;
 		/** @type {Map<number, { clientX: number, clientY: number }>} */
@@ -164,6 +182,26 @@ export class EditorCanvas extends LitElement {
 		};
 	}
 
+	_hitTestResizeHandle(x, y) {
+		const selectedId = this.store?.selectedLayerId;
+		if (!selectedId) return null;
+		const layer = this.store.doc.layers.find((l) => l.id === selectedId);
+		if (!layer || !layer.visible || layer.locked) return null;
+
+		const bounds = this._layerBounds.get(selectedId);
+		if (!bounds) return null;
+
+		const { width, height } = this.store.doc.canvas;
+		const hitRadius = Math.max(30, Math.min(width, height) * 0.038);
+
+		for (const handle of getResizeHandles(bounds)) {
+			if (Math.hypot(x - handle.x, y - handle.y) <= hitRadius) {
+				return { layer, bounds, handle };
+			}
+		}
+		return null;
+	}
+
 	_hitTestLayer(x, y) {
 		const layers = this.store.doc.layers;
 		for (let i = layers.length - 1; i >= 0; i--) {
@@ -199,8 +237,29 @@ export class EditorCanvas extends LitElement {
 		}
 
 		const pt = this._pointerToCanvasCoords(event);
-		const hit = this._hitTestLayer(pt.x, pt.y);
 
+		// 1. Check corner resize handles of selected layer first
+		const handleHit = this._hitTestResizeHandle(pt.x, pt.y);
+		if (handleHit) {
+			const { layer, bounds } = handleHit;
+			const startDist = Math.max(12, Math.hypot(pt.x - bounds.cx, pt.y - bounds.cy));
+			this._dragState = {
+				mode: 'resize',
+				layerId: layer.id,
+				layerType: layer.type,
+				cx: bounds.cx,
+				cy: bounds.cy,
+				startDist,
+				initialWidth: layer.width ?? 0.36,
+				initialFontSize: layer.fontSize ?? 64,
+				initialSize: layer.size ?? 96,
+				hasRecordedHistory: false,
+			};
+			return;
+		}
+
+		// 2. Check layer body hit for dragging
+		const hit = this._hitTestLayer(pt.x, pt.y);
 		if (hit && !hit.locked) {
 			this.store.setSelectedLayer(hit.id);
 			this._dragState = {
@@ -248,14 +307,61 @@ export class EditorCanvas extends LitElement {
 			return;
 		}
 
-		if (!this._dragState) return;
 		const pt = this._pointerToCanvasCoords(event);
-		const { width, height } = this.store.doc.canvas;
-		const dx = (pt.x - this._dragState.startX) / width;
-		const dy = (pt.y - this._dragState.startY) / height;
+
+		// Hover cursor feedback when not dragging
+		if (!this._dragState) {
+			const handleHit = this._hitTestResizeHandle(pt.x, pt.y);
+			if (handleHit) {
+				this._cursor =
+					handleHit.handle.id === 'nw' || handleHit.handle.id === 'se' ? 'nwse-resize' : 'nesw-resize';
+			} else if (this._hitTestLayer(pt.x, pt.y)) {
+				this._cursor = 'move';
+			} else {
+				this._cursor = this.store.doc.photo.assetId ? 'grab' : 'default';
+			}
+			return;
+		}
 
 		const recordHistory = !this._dragState.hasRecordedHistory;
 		this._dragState.hasRecordedHistory = true;
+
+		if (this._dragState.mode === 'resize') {
+			const dist = Math.max(8, Math.hypot(pt.x - this._dragState.cx, pt.y - this._dragState.cy));
+			const ratio = dist / this._dragState.startDist;
+			const layerId = this._dragState.layerId;
+
+			this.store.update(
+				(draft) => {
+					const target = draft.layers.find((l) => l.id === layerId);
+					if (!target) return;
+					if (target.type === 'calendar') {
+						target.width = Math.min(
+							0.96,
+							Math.max(0.2, Number((this._dragState.initialWidth * ratio).toFixed(3)))
+						);
+					} else if (target.type === 'image') {
+						target.width = Math.min(
+							0.95,
+							Math.max(0.06, Number((this._dragState.initialWidth * ratio).toFixed(3)))
+						);
+					} else if (target.type === 'text') {
+						target.fontSize = Math.min(
+							240,
+							Math.max(16, Math.round(this._dragState.initialFontSize * ratio))
+						);
+					} else if (target.type === 'emoji') {
+						target.size = Math.min(320, Math.max(24, Math.round(this._dragState.initialSize * ratio)));
+					}
+				},
+				{ recordHistory }
+			);
+			return;
+		}
+
+		const { width, height } = this.store.doc.canvas;
+		const dx = (pt.x - this._dragState.startX) / width;
+		const dy = (pt.y - this._dragState.startY) / height;
 
 		if (this._dragState.mode === 'layer') {
 			const layerId = this._dragState.layerId;
@@ -330,15 +436,18 @@ export class EditorCanvas extends LitElement {
 				@dragleave=${this._onDragLeave}
 				@drop=${this._onDrop}
 			>
-				<canvas
-					aria-label="Wallpaper preview canvas"
-					@pointerdown=${this._onPointerDown}
-					@pointermove=${this._onPointerMove}
-					@pointerup=${this._onPointerUp}
-					@pointercancel=${this._onPointerUp}
-					@wheel=${this._onWheel}
-				></canvas>
-				${this._isDragOver ? html`<div class="drop-hint">Drop photo to load</div>` : ''}
+				<div class="stage-frame">
+					<canvas
+						aria-label="Wallpaper preview canvas"
+						style="cursor: ${this._cursor}"
+						@pointerdown=${this._onPointerDown}
+						@pointermove=${this._onPointerMove}
+						@pointerup=${this._onPointerUp}
+						@pointercancel=${this._onPointerUp}
+						@wheel=${this._onWheel}
+					></canvas>
+					${this._isDragOver ? html`<div class="drop-hint">${t(this.lang, 'dropHint')}</div>` : ''}
+				</div>
 			</div>
 		`;
 	}
